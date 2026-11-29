@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { LoginForm } from "@/components/auth/login-form";
 
 export const metadata: Metadata = {
@@ -13,6 +14,13 @@ export default function LoginPage() {
         <p className="mt-1 text-sm text-foreground/60">Влез в профила си в Meet2Build</p>
 
         <LoginForm />
+
+        <p className="mt-6 text-center text-sm text-foreground/60">
+          Нямаш профил?{" "}
+          <Link href="/register" className="font-medium text-foreground underline underline-offset-4">
+            Регистрирай се
+          </Link>
+        </p>
       </div>
     </main>
   );
