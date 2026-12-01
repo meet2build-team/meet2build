@@ -9,6 +9,10 @@ const translations = new Map<string, string>([
   ["Email address is not confirmed", "Имейлът още не е потвърден. Провери пощата си за линка."],
   ["Registration is disabled", "Регистрацията в момента е изключена."],
   ["Too many requests", "Твърде много опити. Изчакай малко и опитай пак."],
+  ["Unauthorized", "Трябва да влезеш отново."],
+  ["Project not found", "Проектът не е намерен."],
+  ["Project owner role required", "Само собственикът на проекта може да направи това."],
+  ["Network error", "Няма връзка със сървъра. Опитай пак."],
 ]);
 
 export function translateApiError(message: unknown) {
