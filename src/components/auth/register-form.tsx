@@ -2,6 +2,10 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { checkCredentials } from "@/lib/credentials";
 import { translateApiError } from "@/lib/error-messages";
 
@@ -58,51 +62,46 @@ export function RegisterForm() {
         event.preventDefault();
         handleSubmit();
       }}
-      className="mt-8 flex flex-col gap-4"
+      className="flex flex-col gap-4"
     >
-      <label className="flex flex-col gap-1.5 text-sm font-medium">
-        Имейл
-        <input
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="register-email">Имейл</Label>
+        <Input
+          id="register-email"
           type="email"
           name="email"
           autoComplete="email"
           value={email}
           onChange={(event) => setEmail(event.target.value)}
           placeholder="name@example.com"
-          className="rounded-lg border border-foreground/20 bg-background px-3 py-2.5 outline-none focus:border-foreground focus:ring-2 focus:ring-foreground/10"
         />
-      </label>
-      <label className="flex flex-col gap-1.5 text-sm font-medium">
-        Парола
-        <input
+      </div>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="register-password">Парола</Label>
+        <Input
+          id="register-password"
           type="password"
           name="password"
           autoComplete="new-password"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
-          className="rounded-lg border border-foreground/20 bg-background px-3 py-2.5 outline-none focus:border-foreground focus:ring-2 focus:ring-foreground/10"
         />
-      </label>
+      </div>
 
       {error !== "" && (
-        <p role="alert" className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-600">
-          {error}
-        </p>
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       )}
-
       {notice !== "" && (
-        <p role="status" className="rounded-lg bg-green-500/10 px-3 py-2 text-sm text-green-700">
-          {notice}
-        </p>
+        <Alert role="status">
+          <AlertDescription>{notice}</AlertDescription>
+        </Alert>
       )}
 
-      <button
-        type="submit"
-        disabled={isSending}
-        className="mt-2 rounded-lg bg-foreground py-2.5 font-medium text-background transition hover:bg-foreground/85 disabled:cursor-not-allowed disabled:opacity-60"
-      >
+      <Button type="submit" size="lg" disabled={isSending} className="mt-2 w-full">
         {isSending ? "Регистриране..." : "Регистрирай се"}
-      </button>
+      </Button>
     </form>
   );
 }
