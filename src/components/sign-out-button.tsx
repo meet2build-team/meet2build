@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
 
 export function SignOutButton() {
   const router = useRouter();
@@ -30,18 +31,19 @@ export function SignOutButton() {
   return (
     <div className="flex items-center gap-3">
       {error !== "" && (
-        <span role="alert" className="text-sm text-red-600">
+        <span role="alert" className="text-sm text-destructive">
           {error}
         </span>
       )}
-      <button
+      <Button
         type="button"
+        variant="outline"
+        size="sm"
         onClick={handleClick}
         disabled={isSending}
-        className="rounded-lg border border-foreground/20 px-3 py-1.5 text-sm font-medium transition hover:bg-foreground/5 disabled:cursor-not-allowed disabled:opacity-60"
       >
         {isSending ? "Излизане..." : "Изход"}
-      </button>
+      </Button>
     </div>
   );
 }
