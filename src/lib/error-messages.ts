@@ -13,6 +13,8 @@ const translations = new Map<string, string>([
   ["Project not found", "Проектът не е намерен."],
   ["Project owner role required", "Само собственикът на проекта може да направи това."],
   ["Network error", "Няма връзка със сървъра. Опитай пак."],
+    ["Project name must be a nonempty string", "Въведи име на проекта."],
+  ["Project name must be at most 255 characters", "Името може да е най-много 255 знака."],
 ]);
 
 export function translateApiError(message: unknown) {
