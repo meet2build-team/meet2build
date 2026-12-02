@@ -15,6 +15,9 @@ const translations = new Map<string, string>([
   ["Network error", "Няма връзка със сървъра. Опитай пак."],
     ["Project name must be a nonempty string", "Въведи име на проекта."],
   ["Project name must be at most 255 characters", "Името може да е най-много 255 знака."],
+  ["Meeting title must be a nonempty string", "Въведи заглавие на срещата."],
+  ["Meeting title must be at most 255 characters", "Заглавието може да е най-много 255 знака."],
+  ["Invalid project ID", "Проектът не е намерен."],
 ]);
 
 export function translateApiError(message: unknown) {
