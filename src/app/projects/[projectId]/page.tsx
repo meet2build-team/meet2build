@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Breadcrumbs } from "@/components/breadcrumbs";
+import { JiraSettings } from "@/components/jira-settings";
 import { NewMeetingForm } from "@/components/new-meeting-form";
 import { ProjectMembers } from "@/components/project-members";
 import { EmptyState, ErrorState, LoadingState, NotFoundState } from "@/components/states";
@@ -81,6 +82,9 @@ async function Project({ params }: Pick<PageProps<"/projects/[projectId]">, "par
 
   const rows: MeetingRow[] = meetings.data ?? [];
   const memberRows: ProjectMember[] | null = members.error ? null : (members.data ?? []);
+  const isOwner =
+    memberRows?.some((member) => member.user_id === auth.user.id && member.role === "owner") ??
+    false;
 
   return (
     <div className="flex flex-col gap-8">
@@ -131,6 +135,11 @@ async function Project({ params }: Pick<PageProps<"/projects/[projectId]">, "par
         ) : (
           <ProjectMembers projectId={projectId} members={memberRows} currentUserId={auth.user.id} />
         )}
+      </section>
+
+      <section className="flex flex-col gap-4">
+        <h2 className="text-lg font-semibold">Jira</h2>
+        <JiraSettings projectId={projectId} isOwner={isOwner} />
       </section>
     </div>
   );

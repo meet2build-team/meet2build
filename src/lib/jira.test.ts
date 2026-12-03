@@ -3,6 +3,8 @@ import {
   JIRA_NOT_AVAILABLE,
   checkJiraExport,
   exportTaskToJira,
+  loadJiraSettings,
+  saveJiraSettings,
 } from "@/lib/jira";
 
 afterEach(() => {
@@ -16,6 +18,7 @@ function stubFetch(response: Response) {
 }
 
 const taskId = "44444444-4444-4444-8444-444444444444";
+const projectId = "55555555-5555-4555-8555-555555555555";
 
 describe("exportTaskToJira", () => {
   it("sends the approved revision and returns the Jira issue", async () => {
@@ -85,5 +88,28 @@ describe("checkJiraExport", () => {
     stubFetch(Response.json({ status: "not_created" }));
 
     expect(await checkJiraExport(taskId)).toEqual({ ok: true, data: { status: "not_created" } });
+  });
+});
+
+describe("Jira settings", () => {
+  it("reads the settings of a project", async () => {
+    stubFetch(Response.json({ configured: false }));
+
+    expect(await loadJiraSettings(projectId)).toEqual({ ok: true, data: { configured: false } });
+  });
+
+  it("explains that only an owner can save the settings", async () => {
+    stubFetch(Response.json({ error: "Project owner role required" }, { status: 403 }));
+
+    const result = await saveJiraSettings(projectId, {
+      siteUrl: "https://example.atlassian.net",
+      projectKey: "M2B",
+      email: "owner@example.com",
+    });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.message).toContain("Само собственикът");
+    }
   });
 });
