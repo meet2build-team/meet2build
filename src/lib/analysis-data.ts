@@ -1,10 +1,11 @@
 import { getExcerpt, type Excerpt } from "@/lib/excerpt";
 import type { createClient } from "@/lib/supabase/server";
 
-// Reads a meeting's analysis runs and their task proposals for the server
-// components of the analysis screen (#70) and the screens built on it. Every
-// query runs as the signed-in user, so RLS hides the meetings of projects the
-// user is not a member of.
+// Reads a meeting's analysis runs, their task proposals and the Jira exports
+// for the server components of the analysis screen (#70), the comparison
+// (#71), the task review (#72) and the processing history (#73). Every query
+// runs as the signed-in user, so RLS hides the meetings of projects the user
+// is not a member of.
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
@@ -46,6 +47,17 @@ export type ProposalRow = {
   review_status: ReviewStatus;
   created_at: string;
   excerpt: Excerpt | null;
+};
+
+export type JiraExportRow = {
+  id: string;
+  task_id: string;
+  status: "processing" | "succeeded" | "failed" | "unknown";
+  jira_issue_key: string | null;
+  // Built from the Jira site and the issue key; null until it succeeded.
+  issue_url: string | null;
+  error_message: string | null;
+  created_at: string;
 };
 
 export type MeetingAnalyses = {
@@ -197,4 +209,74 @@ export async function loadRunProposals(
       excerpt: getExcerpt(text, proposal.source_start, proposal.source_end),
     } as ProposalRow;
   });
+}
+
+const EXPORT_COLUMNS = "id, task_id, status, jira_site_url, jira_issue_key, error_message, created_at";
+
+type ExportQueryRow = {
+  id: string;
+  task_id: string;
+  status: JiraExportRow["status"];
+  jira_site_url: string;
+  jira_issue_key: string | null;
+  error_message: string | null;
+  created_at: string;
+};
+
+function toJiraExport(row: ExportQueryRow): JiraExportRow {
+  const site = row.jira_site_url.replace(/\/+$/, "");
+  return {
+    id: row.id,
+    task_id: row.task_id,
+    status: row.status,
+    jira_issue_key: row.jira_issue_key,
+    issue_url: row.jira_issue_key ? `${site}/browse/${row.jira_issue_key}` : null,
+    error_message: row.error_message,
+    created_at: row.created_at,
+  };
+}
+
+// Every Jira export of the given tasks, newest first (#74). A task has at
+// most one export that is processing, unknown or succeeded; failed exports
+// can repeat.
+export async function loadJiraExports(
+  supabase: Supabase,
+  taskIds: string[],
+): Promise<JiraExportRow[]> {
+  if (taskIds.length === 0) {
+    return [];
+  }
+
+  const exports = await supabase
+    .from("jira_exports")
+    .select(EXPORT_COLUMNS)
+    .in("task_id", taskIds)
+    .order("created_at", { ascending: false });
+
+  if (exports.error) {
+    throw new Error("Failed to load the Jira exports", { cause: exports.error });
+  }
+
+  return ((exports.data ?? []) as ExportQueryRow[]).map(toJiraExport);
+}
+
+// The ids and titles of every task proposal of the given runs.
+export async function loadRunTaskTitles(
+  supabase: Supabase,
+  runIds: string[],
+): Promise<Map<string, string>> {
+  if (runIds.length === 0) {
+    return new Map();
+  }
+
+  const tasks = await supabase
+    .from("task_proposals")
+    .select("id, title")
+    .in("analysis_run_id", runIds);
+
+  if (tasks.error) {
+    throw new Error("Failed to load the task proposals", { cause: tasks.error });
+  }
+
+  return new Map<string, string>((tasks.data ?? []).map((task) => [task.id, task.title]));
 }
