@@ -130,7 +130,14 @@ async function Meeting({
       </section>
 
       <section className="flex flex-col gap-4">
-        <h2 className="text-lg font-semibold">Транскрипция</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">Транскрипция</h2>
+          {latest && (
+            <Button asChild variant="outline" size="sm">
+              <Link href={`/meetings/${meetingId}/analysis`}>Анализ с AI →</Link>
+            </Button>
+          )}
+        </div>
         {shown ? (
           <TranscriptEditor
             key={shown.id}

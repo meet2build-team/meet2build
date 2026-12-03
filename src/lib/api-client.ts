@@ -61,3 +61,14 @@ function hasErrorMessage(body: unknown): body is { error: string } {
     typeof body.error === "string"
   );
 }
+
+// A route that the backend has not built yet answers 404 or 405 from Next.js
+// itself, without the JSON message every API route sends. Screens whose API
+// is still missing (#64, the Jira endpoints) use it to say so.
+export function isMissingRoute(result: ApiResult<unknown>) {
+  return (
+    !result.ok &&
+    (result.status === 404 || result.status === 405) &&
+    result.error.startsWith("Request failed")
+  );
+}
