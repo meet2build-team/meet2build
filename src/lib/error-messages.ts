@@ -24,6 +24,17 @@ const translations = new Map<string, string>([
   ["full_text must be at most 500000 characters", "Текстът е твърде дълъг: най-много 500 000 знака."],
   ["Invalid transcript data", "Текстът не можа да се запише. Провери го и опитай пак."],
   ["Transcript version conflict", "Някой друг е записал по-нова версия. Зареди я и опитай пак."],
+  ["Invalid file ID", "Каченият файл не е намерен. Качи го отново."],
+  ["Uploaded audio file not found", "Каченият запис не е намерен. Качи го отново."],
+  ["Audio exceeds the 25 MB transcription limit", "Записът е над 25 MB и не може да се транскрибира."],
+  ["Audio size does not match its registration", "Каченият запис не съвпада с регистрацията си. Качи го отново."],
+  ["Could not download audio", "Записът не можа да се изтегли от хранилището. Опитай пак."],
+  ["Transcription provider could not process the audio", "Услугата за транскрипция не успя да обработи записа. Опитай пак след малко."],
+  ["Transcription provider returned an invalid result", "Услугата за транскрипция върна неразбираем отговор. Опитай пак."],
+  ["Transcription is not configured", "Транскрипцията не е настроена на сървъра (липсва GROQ_API_KEY)."],
+  ["Transcription timed out", "Транскрипцията отне твърде дълго. Опитай пак."],
+  ["Invalid transcription language", "Избраният език не се поддържа."],
+  ["Project access denied", "Нямаш достъп до този проект."],
 ]);
 
 export function translateApiError(message: unknown) {

@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
+import { AudioUploader } from "@/components/audio-uploader";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { EmptyState, LoadingState, NotFoundState } from "@/components/states";
 import { TranscriptEditor, type TranscriptSegment } from "@/components/transcript-editor";
@@ -117,6 +118,16 @@ async function Meeting({
         />
         <h1 className="text-2xl font-semibold break-words">{meeting.data.title}</h1>
       </div>
+
+      <section className="flex flex-col gap-4 rounded-xl border p-4">
+        <div className="flex flex-col gap-1">
+          <h2 className="text-lg font-semibold">Добави съдържание</h2>
+          <p className="text-sm text-muted-foreground">
+            Транскрипция е нужна само за аудиозапис. Текст и TXT файл се ползват директно.
+          </p>
+        </div>
+        <AudioUploader meetingId={meetingId} latestVersionId={latest?.id ?? null} />
+      </section>
 
       <section className="flex flex-col gap-4">
         <h2 className="text-lg font-semibold">Транскрипция</h2>
