@@ -10,7 +10,13 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { REVIEW_STATUS_LABELS, formatDateTime, modelLabel } from "@/lib/analysis";
-import { loadMeetingAnalyses, loadRunProposals, type RunRow } from "@/lib/analysis-data";
+import {
+  loadJiraExports,
+  loadMeetingAnalyses,
+  loadRunProposals,
+  type JiraExportRow,
+  type RunRow,
+} from "@/lib/analysis-data";
 import { isUuid } from "@/lib/api/request";
 import { requireUser } from "@/lib/auth";
 import { isSimilar } from "@/lib/proposal-similarity";
@@ -61,10 +67,23 @@ async function Tasks({
   // proposals of the meeting's other runs, so every run is read.
   const allProposals = selected ? await loadRunProposals(auth.supabase, runs) : [];
   const proposals = allProposals.filter((proposal) => proposal.analysis_run_id === selected?.id);
+  const exports = await loadJiraExports(
+    auth.supabase,
+    proposals.map((proposal) => proposal.id),
+  );
+
+  // Exports come newest first, so the first one of each task is its latest.
+  const lastExports = new Map<string, JiraExportRow>();
+  for (const row of exports) {
+    if (!lastExports.has(row.task_id)) {
+      lastExports.set(row.task_id, row);
+    }
+  }
 
   const runsById = new Map<string, RunRow>(runs.map((run) => [run.id, run]));
   const items: ReviewItem[] = proposals.map((proposal) => ({
     proposal,
+    lastExport: lastExports.get(proposal.id) ?? null,
     duplicates: allProposals
       .filter(
         (other) =>
