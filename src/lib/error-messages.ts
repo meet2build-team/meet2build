@@ -35,6 +35,16 @@ const translations = new Map<string, string>([
   ["Transcription timed out", "Транскрипцията отне твърде дълго. Опитай пак."],
   ["Invalid transcription language", "Избраният език не се поддържа."],
   ["Project access denied", "Нямаш достъп до този проект."],
+  ["Uploaded file not found", "Каченият файл не е намерен. Качи го отново."],
+  ["The uploaded file must be TXT", "Каченият файл трябва да е TXT."],
+  ["TXT content must not be empty", "TXT файлът е празен."],
+  ["TXT content must be at most 500000 characters", "Текстът е твърде дълъг: най-много 500 000 знака."],
+  ["TXT file must contain valid UTF-8 text", "Файлът трябва да е запазен с кодиране UTF-8."],
+  ["TXT content must not contain null characters", "Файлът съдържа непозволени знаци."],
+  ["File size does not match its registration", "Каченият файл не съвпада с регистрацията си. Качи го отново."],
+  ["Could not download the uploaded TXT file", "Файлът не можа да се прочете от хранилището. Опитай пак."],
+  ["Reading the TXT file was cancelled or timed out", "Четенето на файла отне твърде дълго. Опитай пак."],
+  ["Invalid meeting or file ID", "Срещата или файлът не са намерени."],
 ]);
 
 export function translateApiError(message: unknown) {
