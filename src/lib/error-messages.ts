@@ -18,6 +18,12 @@ const translations = new Map<string, string>([
   ["Meeting title must be a nonempty string", "Въведи заглавие на срещата."],
   ["Meeting title must be at most 255 characters", "Заглавието може да е най-много 255 знака."],
   ["Invalid project ID", "Проектът не е намерен."],
+  ["Meeting not found", "Срещата не е намерена."],
+  ["Invalid meeting ID", "Срещата не е намерена."],
+  ["full_text must be a nonempty string", "Транскрипцията не може да е празна."],
+  ["full_text must be at most 500000 characters", "Текстът е твърде дълъг: най-много 500 000 знака."],
+  ["Invalid transcript data", "Текстът не можа да се запише. Провери го и опитай пак."],
+  ["Transcript version conflict", "Някой друг е записал по-нова версия. Зареди я и опитай пак."],
 ]);
 
 export function translateApiError(message: unknown) {
