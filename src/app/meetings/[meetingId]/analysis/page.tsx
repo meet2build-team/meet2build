@@ -125,13 +125,22 @@ async function Analysis({
 
       {selected && (
         <section className="flex flex-col gap-6">
-          <div className="flex flex-col gap-1">
-            <h2 className="text-lg font-semibold">Резултат</h2>
-            <p className="text-sm text-muted-foreground">
-              Версия {selected.version_number} · {modelLabel(selected.model)} ·{" "}
-              {formatDateTime(selected.created_at)}
-              {selected.id !== runs[0].id && " · по-стар анализ, само за четене"}
-            </p>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="flex flex-col gap-1">
+              <h2 className="text-lg font-semibold">Резултат</h2>
+              <p className="text-sm text-muted-foreground">
+                Версия {selected.version_number} · {modelLabel(selected.model)} ·{" "}
+                {formatDateTime(selected.created_at)}
+                {selected.id !== runs[0].id && " · по-стар анализ, само за четене"}
+              </p>
+            </div>
+            {selected.status !== "failed" && proposals.length > 0 && (
+              <Button asChild size="sm">
+                <Link href={`/meetings/${meetingId}/tasks?run=${selected.id}`}>
+                  Прегледай задачите →
+                </Link>
+              </Button>
+            )}
           </div>
 
           {selected.status === "failed" ? (
