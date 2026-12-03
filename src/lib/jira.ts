@@ -1,9 +1,9 @@
 import { apiFetch, isMissingRoute, type ApiResult } from "@/lib/api-client";
 import { translateApiError } from "@/lib/error-messages";
 
-// Sending an approved task to Jira (#74). The backend endpoint has no issue
-// yet; until it exists every call answers that the Jira connection is not
-// available.
+// Sending an approved task to Jira (#74) and the Jira settings of a project
+// (#75). The backend endpoints have no issue yet; until they exist every
+// call answers that the Jira connection is not available.
 
 export const JIRA_NOT_AVAILABLE = "Връзката с Jira още не е налична.";
 
@@ -101,4 +101,58 @@ export async function checkJiraExport(taskId: string): Promise<JiraResult<JiraEx
     return { ok: false, message: "Jira върна неразбираем отговор. Опитай пак.", notAvailable: false };
   }
   return { ok: true, data: state };
+}
+
+// A member sees only whether Jira is configured; an owner also sees the
+// settings. The API token is never returned, only whether one is saved.
+export type JiraSettings = {
+  configured: boolean;
+  siteUrl?: string;
+  projectKey?: string;
+  email?: string;
+  hasToken?: boolean;
+};
+
+export type JiraSettingsInput = {
+  siteUrl: string;
+  projectKey: string;
+  email: string;
+  // Left out to keep the saved token.
+  apiToken?: string;
+};
+
+export type JiraConnectionTest = {
+  canBrowseProject: boolean;
+  canCreateIssues: boolean;
+  message?: string;
+};
+
+const OWNER_ONLY = new Map<number, string>([
+  [403, "Само собственикът на проекта може да променя настройките на Jira."],
+]);
+
+export async function loadJiraSettings(projectId: string): Promise<JiraResult<JiraSettings>> {
+  const result = await apiFetch<JiraSettings>(`/api/projects/${projectId}/jira-settings`);
+  return result.ok ? { ok: true, data: result.data } : failure(result, new Map<number, string>());
+}
+
+export async function saveJiraSettings(
+  projectId: string,
+  input: JiraSettingsInput,
+): Promise<JiraResult<JiraSettings>> {
+  const result = await apiFetch<JiraSettings>(`/api/projects/${projectId}/jira-settings`, {
+    method: "PUT",
+    body: input,
+  });
+  return result.ok ? { ok: true, data: result.data } : failure(result, OWNER_ONLY);
+}
+
+export async function testJiraConnection(
+  projectId: string,
+): Promise<JiraResult<JiraConnectionTest>> {
+  const result = await apiFetch<JiraConnectionTest>(
+    `/api/projects/${projectId}/jira-settings/test`,
+    { method: "POST" },
+  );
+  return result.ok ? { ok: true, data: result.data } : failure(result, OWNER_ONLY);
 }
