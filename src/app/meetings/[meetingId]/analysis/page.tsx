@@ -102,7 +102,16 @@ async function Analysis({
 
       {versions.length > 0 && (
         <section className="flex flex-col gap-3">
-          <h2 className="text-lg font-semibold">Анализи</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-semibold">Анализи</h2>
+            {runs.length >= 2 && selected && (
+              <Button asChild variant="outline" size="sm">
+                <Link href={`/meetings/${meetingId}/analysis/compare?a=${selected.id}`}>
+                  Сравни два анализа →
+                </Link>
+              </Button>
+            )}
+          </div>
           {runs.length === 0 ? (
             <EmptyState
               title="Още няма анализи."
