@@ -19,6 +19,12 @@ export function isEmailAddress(value: string) {
   return !exceedsLength(value, maxEmailLength) && emailPattern.test(value);
 }
 
+export function isDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value < "0001-01-01") return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
+}
+
 // Accepts application/json with optional parameters. JSON is always UTF-8,
 // so a charset parameter, when present, must be utf-8.
 export function isJsonContentType(header: string | null) {
