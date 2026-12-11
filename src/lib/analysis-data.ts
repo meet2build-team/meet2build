@@ -48,6 +48,7 @@ export type ProposalRow = {
   review_status: ReviewStatus;
   created_at: string;
   passages: Passage[];
+  sources: SourceRange[];
 };
 
 export type JiraExportRow = {
@@ -207,10 +208,12 @@ export async function loadRunProposals(
   return (proposals.data ?? []).map((proposal) => {
     const versionId = versionByRun.get(proposal.analysis_run_id) ?? "";
     const text = textByVersion.get(versionId) ?? "";
+    const sources = rangesByTask.get(proposal.id) ?? firstSource(proposal);
     return {
       ...proposal,
       transcript_version_id: versionId,
-      passages: getPassages(text, rangesByTask.get(proposal.id) ?? firstSource(proposal)),
+      passages: getPassages(text, sources),
+      sources,
     } as ProposalRow;
   });
 }

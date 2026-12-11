@@ -9,6 +9,7 @@ export type ComparableProposal = {
   transcript_version_id: string;
   source_start: number | null;
   source_end: number | null;
+  sources?: { start: number; end: number }[];
 };
 
 // Short words ("на", "за", "до", "със") carry no meaning for the comparison.
@@ -44,18 +45,25 @@ export function titleSimilarity(a: string, b: string): number {
   return shared / (left.size + right.size - shared);
 }
 
-// Excerpts can only overlap within the same transcript version.
+function sourcesOf(proposal: ComparableProposal) {
+  if (proposal.sources && proposal.sources.length > 0) {
+    return proposal.sources;
+  }
+  return proposal.source_start === null || proposal.source_end === null
+    ? []
+    : [{ start: proposal.source_start, end: proposal.source_end }];
+}
+
+// Two proposals share an excerpt when any source of one overlaps any source
+// of the other (#65): two models often quote different lines of the same
+// agreement first. Excerpts can only overlap within the same transcript
+// version.
 export function excerptsOverlap(a: ComparableProposal, b: ComparableProposal): boolean {
   if (a.transcript_version_id !== b.transcript_version_id) {
     return false;
   }
-  if (a.source_start === null || a.source_end === null) {
-    return false;
-  }
-  if (b.source_start === null || b.source_end === null) {
-    return false;
-  }
-  return a.source_start < b.source_end && b.source_start < a.source_end;
+  const right = sourcesOf(b);
+  return sourcesOf(a).some((x) => right.some((y) => x.start < y.end && y.start < x.end));
 }
 
 export function similarity(a: ComparableProposal, b: ComparableProposal): number {
