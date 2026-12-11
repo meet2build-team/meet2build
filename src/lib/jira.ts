@@ -154,5 +154,11 @@ export async function testJiraConnection(
     `/api/projects/${projectId}/jira-settings/test`,
     { method: "POST" },
   );
-  return result.ok ? { ok: true, data: result.data } : failure(result, OWNER_ONLY);
+  if (!result.ok) return failure(result, OWNER_ONLY);
+  // The API explains a failed check in English, like its errors.
+  const { message, ...checks } = result.data;
+  return {
+    ok: true,
+    data: message === undefined ? checks : { ...checks, message: translateApiError(message) },
+  };
 }
