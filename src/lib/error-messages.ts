@@ -45,6 +45,11 @@ const translations = new Map<string, string>([
   ["Could not download the uploaded TXT file", "Файлът не можа да се прочете от хранилището. Опитай пак."],
   ["Reading the TXT file was cancelled or timed out", "Четенето на файла отне твърде дълго. Опитай пак."],
   ["Invalid meeting or file ID", "Срещата или файлът не са намерени."],
+  ["Invalid transcript version ID", "Версията на транскрипцията не е намерена."],
+  ["Transcript version not found", "Версията на транскрипцията не е намерена."],
+  ["Unknown analysis model", "Избраният езиков модел не се поддържа."],
+  ["Transcript is too long for the model", "Транскрипцията е твърде дълга за този модел. Опитай с другия модел."],
+  ["Analysis is not configured", "Анализът не е настроен на сървъра (липсва GROQ_API_KEY)."],
 ]);
 
 export function translateApiError(message: unknown) {
