@@ -19,7 +19,7 @@ export async function authenticate() {
 // | View the project and its members               | yes   | yes    |
 // | Meetings, transcripts, task review             | yes   | yes    |
 // | Add or remove members, change roles            | yes   | no     |
-// | Jira settings (not implemented yet)            | yes   | no     |
+// | Jira settings                                  | yes   | no     |
 //
 // Non-members get 404, so they cannot tell whether a project exists.
 export type ProjectRole = "owner" | "member";
