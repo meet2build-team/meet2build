@@ -53,7 +53,42 @@ describe("excerptsOverlap", () => {
   });
 });
 
+function withSources(id: string, title: string, ranges: [number, number][], version = "v1") {
+  return {
+    ...proposal(id, title, ranges[0], version),
+    sources: ranges.map(([start, end]) => ({ start, end })),
+  };
+}
+
+describe("excerptsOverlap with several sources", () => {
+  it("finds an overlap in any source, not only the first", () => {
+    const problem: [number, number] = [100, 160];
+    const promise: [number, number] = [161, 210];
+
+    expect(
+      excerptsOverlap(withSources("a", "x", [problem, promise]), withSources("b", "y", [promise])),
+    ).toBe(true);
+  });
+
+  it("still compares only sources of the same version", () => {
+    expect(
+      excerptsOverlap(withSources("a", "x", [[0, 9], [10, 20]]), withSources("b", "y", [[10, 20]], "v2")),
+    ).toBe(false);
+  });
+
+  it("uses the first source of proposals saved without a source list", () => {
+    expect(excerptsOverlap(withSources("a", "x", [[50, 60], [10, 20]]), proposal("b", "y", [15, 18]))).toBe(true);
+  });
+});
+
 describe("pairProposals", () => {
+  it("pairs the same task of two models that quoted different lines first", () => {
+    const left = [withSources("l", "Проверка на файловете", [[100, 160], [161, 210]])];
+    const right = [withSources("r", "Добави валидация на размера при качване", [[161, 210]])];
+
+    expect(pairProposals(left, right)).toEqual([{ left: left[0], right: right[0] }]);
+  });
+
   it("pairs the same task by its excerpt even with another title", () => {
     const left = [
       proposal("l1", "Подготовка на презентацията", [222, 256]),

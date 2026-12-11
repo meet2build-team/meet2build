@@ -1,5 +1,5 @@
 import { authenticate } from "@/lib/api/auth";
-import { isUuid, readJsonObject } from "@/lib/api/request";
+import { isDate, isUuid, readJsonObject } from "@/lib/api/request";
 import { errorResponse, internalError, jsonResponse } from "@/lib/api/response";
 
 type Context = { params: Promise<{ taskId: string }> };
@@ -9,13 +9,6 @@ const allowedFields = new Set(["expected_revision", ...editableFields]);
 
 // PostgreSQL INTEGER, the type of task_proposals.revision.
 const maxRevision = 2_147_483_647;
-
-// A real calendar date in YYYY-MM-DD form. PostgreSQL has no year 0.
-function isDate(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value < "0001-01-01") return false;
-  const date = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
-}
 
 // Edits a task proposal. The body has expected_revision, the revision the
 // edit started from, and any of title, description, assignee and due_date.

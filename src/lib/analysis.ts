@@ -6,8 +6,8 @@ import { translateApiError } from "@/lib/error-messages";
 // same transcript version can be analysed with each model and the runs
 // compared (#71).
 export const ANALYSIS_MODELS = [
-  { id: "llama-3.3-70b-versatile", label: "Llama 3.3 70B" },
   { id: "openai/gpt-oss-120b", label: "GPT-OSS 120B" },
+  { id: "qwen/qwen3.8-27b", label: "Qwen 3.8 27B" },
 ] as const;
 
 export function modelLabel(model: string) {
