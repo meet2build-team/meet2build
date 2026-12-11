@@ -24,9 +24,10 @@ export type RunRow = {
   created_at: string;
   summary: string | null;
   decisions: string[];
-  // Not stored yet (#59, #63). Read as soon as the columns exist.
+  // "succeeded" or "failed" (#63); a failed run has soon as the columns exist.
   status?: string | null;
   failure_reason?: string | null;
+  prompt_version?: string | null;
   // Filled in here: the version number and how many proposals the run has.
   version_number: number;
   proposal_count: number;
@@ -122,7 +123,6 @@ export async function loadRuns(supabase: Supabase, versions: VersionRow[]): Prom
     versions.map((version) => [version.id, version.version_number]),
   );
 
-  // "*" so that status and failure_reason appear once the backend adds them.
   const runRows = await supabase
     .from("analysis_runs")
     .select("*")

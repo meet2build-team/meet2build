@@ -182,4 +182,84 @@ describe.skipIf(!integrationEnabled)("analysis result format (local Supabase)", 
 
     expect(run).toMatchObject({ summary: null, decisions: [] });
   });
+  it("saves nothing when one proposal of a result is invalid", async () => {
+    const runId = crypto.randomUUID();
+    const { error } = await owner.client.rpc("save_analysis_result", {
+      p_run_id: runId,
+      p_transcript_version_id: versionId,
+      p_model: "test-model",
+      p_proposals: [{ title: "Валидна задача" }, { title: "Още една" }, { title: "   " }],
+    });
+    expect(error).toMatchObject({ code: "22023", message: "Task title cannot be empty" });
+
+    const runs = await owner.client.from("analysis_runs").select("id").eq("id", runId);
+    const tasks = await owner.client.from("task_proposals").select("id").eq("analysis_run_id", runId);
+    expect(runs.data).toEqual([]);
+    expect(tasks.data).toEqual([]);
+  });
+
+  it("stores the prompt version with a successful run", async () => {
+    const parsed = parseAnalysisResult({ summary: null, decisions: [], proposals: [] });
+    if (!parsed.ok) throw new Error(parsed.error);
+
+    const run = await rpc(
+      owner.client,
+      "save_analysis_result",
+      saveAnalysisResultParams(crypto.randomUUID(), versionId, "test-model", parsed.result, "2026-12-11"),
+    );
+
+    expect(run).toMatchObject({
+      transcript_version_id: versionId,
+      model: "test-model",
+      prompt_version: "2026-12-11",
+      status: "succeeded",
+      failure_reason: null,
+    });
+  });
+
+  it("records a failed analysis without proposals", async () => {
+    const runId = crypto.randomUUID();
+    const run = await rpc(owner.client, "record_failed_analysis", {
+      p_run_id: runId,
+      p_transcript_version_id: versionId,
+      p_model: "test-model",
+      p_prompt_version: "2026-12-11",
+      p_failure_reason: "Моделът не отговори навреме.",
+    });
+
+    expect(run).toMatchObject({
+      id: runId,
+      status: "failed",
+      failure_reason: "Моделът не отговори навреме.",
+      summary: null,
+      decisions: [],
+    });
+    const tasks = await owner.client.from("task_proposals").select("id").eq("analysis_run_id", runId);
+    expect(tasks.data).toEqual([]);
+  });
+
+  it("refuses a failed analysis without a reason, twice, or by a non-member", async () => {
+    const failed = (client: TestUser["client"], runId: string, reason: string) =>
+      client.rpc("record_failed_analysis", {
+        p_run_id: runId,
+        p_transcript_version_id: versionId,
+        p_model: "test-model",
+        p_prompt_version: null,
+        p_failure_reason: reason,
+      });
+
+    expect((await failed(owner.client, crypto.randomUUID(), "  ")).error).toMatchObject({
+      code: "22023",
+      message: "Failure reason cannot be empty",
+    });
+
+    const runId = crypto.randomUUID();
+    expect((await failed(owner.client, runId, "Грешка.")).error).toBeNull();
+    expect((await failed(owner.client, runId, "Грешка.")).error).toMatchObject({ code: "PT409" });
+
+    const outsider = await signUp(tag, "outsider");
+    expect((await failed(outsider.client, crypto.randomUUID(), "Грешка.")).error).toMatchObject({
+      code: "PT404",
+    });
+  });
 });

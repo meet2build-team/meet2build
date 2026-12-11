@@ -174,6 +174,7 @@ export function saveAnalysisResultParams(
   transcriptVersionId: string,
   model: string,
   result: AnalysisResult,
+  promptVersion: string | null = null,
 ) {
   return {
     p_run_id: runId,
@@ -182,5 +183,6 @@ export function saveAnalysisResultParams(
     p_proposals: result.proposals,
     p_summary: result.summary,
     p_decisions: result.decisions,
+    p_prompt_version: promptVersion,
   };
 }

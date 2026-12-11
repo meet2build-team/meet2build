@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as listRuns, POST as startAnalysis } from "@/app/api/meetings/[meetingId]/analyses/route";
 import { GET as listTasks } from "@/app/api/meetings/[meetingId]/tasks/route";
+import { ANALYSIS_PROMPT_VERSION } from "@/lib/analysis-prompt";
 import { requireUser } from "@/lib/auth";
 import { integrationEnabled, rpc, signUp, type TestUser, uniqueTag } from "@/test/local-supabase";
 
@@ -69,6 +70,12 @@ async function json(response: Response, status: number) {
   return body;
 }
 
+// The meeting's newest run, as the screens list it.
+async function newestRun() {
+  as(owner);
+  return (await json(await get(meetingId), 200)).runs[0];
+}
+
 async function runCount() {
   as(owner);
   return (await json(await get(meetingId), 200)).runs.length;
@@ -115,6 +122,9 @@ describe.skipIf(!integrationEnabled)("AI analysis endpoints (local Supabase)", (
     expect(run).toMatchObject({
       transcript_version_id: versionId,
       model: "openai/gpt-oss-120b",
+      status: "succeeded",
+      failure_reason: null,
+      prompt_version: ANALYSIS_PROMPT_VERSION,
       summary: "Преглед на спринта.",
       decisions: ["Лимитът остава 25 MB."],
     });
@@ -152,20 +162,42 @@ describe.skipIf(!integrationEnabled)("AI analysis endpoints (local Supabase)", (
     expect(run).toMatchObject({ transcript_version_id: versionId, model: "qwen/qwen3.8-27b" });
   });
 
-  it("saves nothing when the model answers with an invalid result", async () => {
+  it("keeps an invalid model answer out of the results and records the failed run", async () => {
     const before = await runCount();
     groqAnswers = [completion('{"tasks": []}')];
     as(owner);
 
     expect(await json(await post(meetingId, { transcriptVersionId: versionId, model: "openai/gpt-oss-120b" }), 422))
       .toEqual({ error: "The model returned an invalid result" });
-    expect(await runCount()).toBe(before);
+    expect(await runCount()).toBe(before + 1);
+    expect(await newestRun()).toMatchObject({
+      model: "openai/gpt-oss-120b",
+      status: "failed",
+      failure_reason: "Моделът върна резултат в неправилен вид.",
+      proposal_count: 0,
+      summary: null,
+    });
   });
 
-  it("answers 502 when Groq keeps failing", async () => {
+  it("answers 502 when Groq keeps failing and records the failed run", async () => {
     as(owner);
-    expect(await json(await post(meetingId, { transcriptVersionId: versionId, model: "openai/gpt-oss-120b" }), 502))
+    expect(await json(await post(meetingId, { transcriptVersionId: versionId, model: "qwen/qwen3.8-27b" }), 502))
       .toEqual({ error: "The language model could not process the transcript" });
+    expect(await newestRun()).toMatchObject({
+      model: "qwen/qwen3.8-27b",
+      status: "failed",
+      failure_reason: "Езиковият модел не успя да обработи текста.",
+    });
+  });
+
+  it("records nothing when the analysis never started", async () => {
+    const before = await runCount();
+    vi.stubEnv("GROQ_API_KEY", "");
+    as(owner);
+    await json(await post(meetingId, { transcriptVersionId: versionId, model: "openai/gpt-oss-120b" }), 503);
+    await json(await post(otherMeetingId, { transcriptVersionId: versionId, model: "openai/gpt-oss-120b" }), 404);
+
+    expect(await runCount()).toBe(before);
   });
 
   it("answers 503 without a Groq key and does not call Groq", async () => {

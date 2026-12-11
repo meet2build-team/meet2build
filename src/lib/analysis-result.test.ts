@@ -162,6 +162,14 @@ describe("saveAnalysisResultParams", () => {
       p_proposals: [proposal],
       p_summary: "Кратко.",
       p_decisions: ["Решение"],
+      p_prompt_version: null,
+    });
+  });
+
+  it("passes the prompt version when given", () => {
+    const result = { summary: null, decisions: [], proposals: [] };
+    expect(saveAnalysisResultParams("run-id", "version-id", "model", result, "2026-12-11")).toMatchObject({
+      p_prompt_version: "2026-12-11",
     });
   });
 });

@@ -1,5 +1,6 @@
 import { loadMeetingAnalyses } from "@/lib/analysis-data";
 import { ANALYSIS_MODELS } from "@/lib/analysis";
+import { ANALYSIS_PROMPT_VERSION } from "@/lib/analysis-prompt";
 import { saveAnalysisResultParams } from "@/lib/analysis-result";
 import { analyzeTranscript, type AnalysisFailure } from "@/lib/analyze-transcript";
 import { authenticate } from "@/lib/api/auth";
@@ -22,6 +23,32 @@ const failureResponses: Record<AnalysisFailure, [number, string]> = {
   provider_error: [502, "The language model could not process the transcript"],
 };
 
+const failureReasons: Record<AnalysisFailure, string> = {
+  timeout: "Моделът не отговори навреме.",
+  too_long: "Текстът е твърде дълъг за този модел.",
+  invalid_result: "Моделът върна резултат в неправилен вид.",
+  provider_error: "Езиковият модел не успя да обработи текста.",
+};
+
+type Supabase = Exclude<Awaited<ReturnType<typeof authenticate>>, Response>["supabase"];
+
+async function recordFailure(
+  supabase: Supabase,
+  run: { id: string; transcriptVersionId: string; model: string },
+  failure: AnalysisFailure,
+) {
+  const { error } = await supabase
+    .rpc("record_failed_analysis", {
+      p_run_id: run.id,
+      p_transcript_version_id: run.transcriptVersionId,
+      p_model: run.model,
+      p_prompt_version: ANALYSIS_PROMPT_VERSION,
+      p_failure_reason: failureReasons[failure],
+    })
+    .abortSignal(AbortSignal.timeout(5_000));
+  if (error) console.error("Failed to record the failed analysis", error);
+}
+
 export async function POST(request: Request, { params }: Context) {
   const auth = await authenticate();
   if (auth instanceof Response) return auth;
@@ -40,6 +67,8 @@ export async function POST(request: Request, { params }: Context) {
     return errorResponse(400, "Unknown analysis model");
   }
 
+  const run = { id: crypto.randomUUID(), transcriptVersionId, model };
+  let analysing = false;
   const deadline = Date.now() + timeoutMs;
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(timeoutMs)]);
 
@@ -64,6 +93,7 @@ export async function POST(request: Request, { params }: Context) {
       meeting: { created_at: string };
     };
 
+    analysing = true;
     const outcome = await analyzeTranscript({
       model,
       transcript,
@@ -72,9 +102,11 @@ export async function POST(request: Request, { params }: Context) {
       signal,
       deadline,
     });
+    analysing = false;
 
     if (!outcome.ok) {
       console.error("AI analysis failed", { model, failure: outcome.failure, detail: outcome.detail });
+      await recordFailure(auth.supabase, run, outcome.failure);
       const [status, message] = failureResponses[outcome.failure];
       return errorResponse(status, message);
     }
@@ -82,7 +114,7 @@ export async function POST(request: Request, { params }: Context) {
     const saved = await auth.supabase
       .rpc(
         "save_analysis_result",
-        saveAnalysisResultParams(crypto.randomUUID(), transcriptVersionId, model, outcome.result),
+        saveAnalysisResultParams(run.id, transcriptVersionId, model, outcome.result, ANALYSIS_PROMPT_VERSION),
       )
       .abortSignal(signal)
       .single();
@@ -94,7 +126,10 @@ export async function POST(request: Request, { params }: Context) {
 
     return jsonResponse(saved.data, 201);
   } catch (error) {
-    if (signal.aborted) return errorResponse(504, "Analysis timed out");
+    if (signal.aborted) {
+      if (analysing && !request.signal.aborted) await recordFailure(auth.supabase, run, "timeout");
+      return errorResponse(504, "Analysis timed out");
+    }
     return internalError("Failed to analyse transcript", error);
   }
 }

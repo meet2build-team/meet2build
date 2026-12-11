@@ -5,6 +5,8 @@ import { ANALYSIS_RESULT_SCHEMA } from "@/lib/analysis-result";
 
 export type ChatMessage = { role: "system" | "user"; content: string };
 
+export const ANALYSIS_PROMPT_VERSION = "2026-12-11";
+
 const instructions = `You analyse the transcript of a software team's meeting and extract proposed Jira tasks.
 
 What is a task:
