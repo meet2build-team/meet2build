@@ -45,6 +45,17 @@ const translations = new Map<string, string>([
   ["Could not download the uploaded TXT file", "Файлът не можа да се прочете от хранилището. Опитай пак."],
   ["Reading the TXT file was cancelled or timed out", "Четенето на файла отне твърде дълго. Опитай пак."],
   ["Invalid meeting or file ID", "Срещата или файлът не са намерени."],
+    ["Jira site URL must look like https://your-site.atlassian.net", "Адресът на Jira трябва да е във вида https://вашият-сайт.atlassian.net."],
+  ["Invalid Jira project key", "Ключът на проекта в Jira не е валиден (например M2B)."],
+  ["Invalid API token", "API токенът не е валиден."],
+  ["API token is required", "Въведи API токен."],
+  ["Invalid Jira settings", "Настройките на Jira не са валидни. Провери полетата."],
+  ["Jira is not configured", "Jira още не е настроена за този проект."],
+  ["Saved Jira API token cannot be read. Enter it again.", "Запазеният API токен не може да се прочете. Въведи го отново."],
+  ["Could not reach Jira", "Jira не отговаря. Опитай пак след малко."],
+  ["Jira did not accept the email or API token", "Jira не прие имейла или API токена."],
+  ["Jira project not found or not visible to this account", "Проектът не е намерен в Jira или акаунтът няма достъп до него."],
+  ["This Jira account cannot create issues in the project", "Акаунтът няма право да създава задачи в този проект."],
 ]);
 
 export function translateApiError(message: unknown) {
