@@ -1,4 +1,4 @@
-import { getExcerpt, type Excerpt } from "@/lib/excerpt";
+import { getPassages, type Passage, type SourceRange } from "@/lib/excerpt";
 import type { createClient } from "@/lib/supabase/server";
 
 // Reads a meeting's analysis runs, their task proposals and the Jira exports
@@ -46,7 +46,7 @@ export type ProposalRow = {
   revision: number;
   review_status: ReviewStatus;
   created_at: string;
-  excerpt: Excerpt | null;
+  passages: Passage[];
 };
 
 export type JiraExportRow = {
@@ -196,6 +196,10 @@ export async function loadRunProposals(
   const textByVersion = new Map<string, string>(
     (texts.data ?? []).map((version) => [version.id, version.full_text]),
   );
+  const rangesByTask = await loadSourceRanges(
+    supabase,
+    (proposals.data ?? []).map((proposal) => proposal.id),
+  );
   const versionByRun = new Map<string, string>(
     runs.map((run) => [run.id, run.transcript_version_id]),
   );
@@ -206,9 +210,37 @@ export async function loadRunProposals(
     return {
       ...proposal,
       transcript_version_id: versionId,
-      excerpt: getExcerpt(text, proposal.source_start, proposal.source_end),
+      passages: getPassages(text, rangesByTask.get(proposal.id) ?? firstSource(proposal)),
     } as ProposalRow;
   });
+}
+async function loadSourceRanges(supabase: Supabase, taskIds: string[]) {
+  const ranges = new Map<string, SourceRange[]>();
+  if (taskIds.length === 0) {
+    return ranges;
+  }
+
+  const sources = await supabase
+    .from("task_proposal_sources")
+    .select("task_id, source_start, source_end")
+    .in("task_id", taskIds)
+    .order("task_id")
+    .order("position");
+
+  if (sources.error) {
+    throw new Error("Failed to load the task sources", { cause: sources.error });
+  }
+  for (const source of sources.data ?? []) {
+    const list = ranges.get(source.task_id) ?? [];
+    list.push({ start: source.source_start, end: source.source_end });
+    ranges.set(source.task_id, list);
+  }
+  return ranges;
+}
+function firstSource(proposal: { source_start: number | null; source_end: number | null }) {
+  return proposal.source_start === null || proposal.source_end === null
+    ? []
+    : [{ start: proposal.source_start, end: proposal.source_end }];
 }
 
 const EXPORT_COLUMNS = "id, task_id, status, jira_site_url, jira_issue_key, error_message, created_at";

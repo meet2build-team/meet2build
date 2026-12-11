@@ -17,20 +17,41 @@ const modelAnswer = {
       description: "",
       assignee: "Мария",
       due_date: "2026-12-11",
-      source_quote: "Мария, можеш ли да довършиш регистрацията до петък?",
+      source_quotes: ["Мария, можеш ли да довършиш регистрацията до петък?", "Мария: Да."],
     },
     {
       title: "Задача без източник",
       description: null,
       assignee: null,
       due_date: null,
-      source_quote: "думи, които ги няма в текста",
+      source_quotes: ["думи, които ги няма в текста"],
     },
   ],
 };
 
 let owner: TestUser;
 let versionId: string;
+
+function range(quote: string) {
+  const start = Array.from(transcript.slice(0, transcript.indexOf(quote))).length;
+  return { source_start: start, source_end: start + Array.from(quote).length };
+}
+async function sourcesOf(runId: string) {
+  const { data, error } = await owner.client
+    .from("task_proposals")
+    .select("title, task_proposal_sources(position, source_start, source_end)")
+    .eq("analysis_run_id", runId)
+    .order("title");
+  if (error) throw error;
+  return Object.fromEntries(
+    data.map((task) => [
+      task.title,
+      [...task.task_proposal_sources]
+        .sort((a, b) => a.position - b.position)
+        .map(({ source_start, source_end }) => ({ source_start, source_end })),
+    ]),
+  );
+}
 
 describe.skipIf(!integrationEnabled)("analysis result format (local Supabase)", () => {
   beforeAll(async () => {
@@ -75,8 +96,7 @@ describe.skipIf(!integrationEnabled)("analysis result format (local Supabase)", 
       .order("title");
     if (error) throw error;
 
-    const quote = modelAnswer.proposals[0].source_quote;
-    const start = Array.from(transcript.slice(0, transcript.indexOf(quote))).length;
+    const [question] = modelAnswer.proposals[0].source_quotes;
 
     expect(data).toEqual([
       {
@@ -84,8 +104,7 @@ describe.skipIf(!integrationEnabled)("analysis result format (local Supabase)", 
         description: null,
         assignee: "Мария",
         due_date: "2026-12-11",
-        source_start: start,
-        source_end: start + Array.from(quote).length,
+        ...range(question),
         review_status: "pending_review",
       },
       {
@@ -98,6 +117,57 @@ describe.skipIf(!integrationEnabled)("analysis result format (local Supabase)", 
         review_status: "pending_review",
       },
     ]);
+  });
+
+  it("stores every found quote as a source of the task", async () => {
+    const parsed = parseAnalysisResult(modelAnswer);
+    if (!parsed.ok) throw new Error(parsed.error);
+    const runId = crypto.randomUUID();
+    await rpc(owner.client, "save_analysis_result", saveAnalysisResultParams(runId, versionId, "test-model", parsed.result));
+
+    const [question, answer] = modelAnswer.proposals[0].source_quotes;
+    expect(await sourcesOf(runId)).toEqual({
+      "Довършване на регистрацията": [range(question), range(answer)],
+      "Задача без източник": [],
+    });
+  });
+
+  it("stores a repeated quote once and skips quotes that occur twice", async () => {
+    const question = "Мария, можеш ли да довършиш регистрацията до петък?";
+    const runId = crypto.randomUUID();
+    await rpc(owner.client, "save_analysis_result", {
+      p_run_id: runId,
+      p_transcript_version_id: versionId,
+      p_model: "test-model",
+      // "Мария" occurs twice, so it cannot point to one place.
+      p_proposals: [{ title: "Задача", source_quotes: [question, question, "Мария"] }],
+    });
+
+    expect(await sourcesOf(runId)).toEqual({ Задача: [range(question)] });
+  });
+
+  it("still accepts the single source_quote of earlier callers", async () => {
+    const answer = "Мария: Да.";
+    const runId = crypto.randomUUID();
+    await rpc(owner.client, "save_analysis_result", {
+      p_run_id: runId,
+      p_transcript_version_id: versionId,
+      p_model: "test-model",
+      p_proposals: [{ title: "Задача", source_quote: answer }],
+    });
+
+    expect(await sourcesOf(runId)).toEqual({ Задача: [range(answer)] });
+  });
+
+  it("refuses more than three quotes", async () => {
+    const { error } = await owner.client.rpc("save_analysis_result", {
+      p_run_id: crypto.randomUUID(),
+      p_transcript_version_id: versionId,
+      p_model: "test-model",
+      p_proposals: [{ title: "Задача", source_quotes: ["а", "б", "в", "г"] }],
+    });
+
+    expect(error).toMatchObject({ code: "22023", message: "A proposal can have at most 3 source quotes" });
   });
 
   it("saves a meeting without tasks", async () => {

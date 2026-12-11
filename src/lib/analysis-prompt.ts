@@ -19,7 +19,7 @@ Fields of each task:
 - "description": what has to be done and any detail the meeting gave, in one to three sentences; null when the title says it all.
 - "assignee": the name of the person responsible, exactly as it appears in the transcript; null when no one was named. Never guess.
 - "due_date": a date in YYYY-MM-DD form, only when the meeting named a deadline. Resolve relative deadlines ("by Friday", "tomorrow", "next week's Monday") from the meeting date given below. Null when there was no deadline or it is too vague ("soon", "later").
-- "source_quote": one passage copied character for character from the transcript that shows the task was agreed, usually one sentence. Do not translate, shorten, fix or join separate passages. Choose a passage that appears only once in the transcript.
+- "source_quotes": the passages of the transcript that show the task was agreed, one to three of them, each usually one sentence. When the agreement is spread over several lines, such as a request and the answer to it, quote each line separately. Copy every passage character for character: do not translate, shorten, fix or join passages. Choose passages that appear only once in the transcript.
 
 Other fields:
 - "summary": two to four sentences on what the meeting was about and what came out of it; null when the transcript has no real content.

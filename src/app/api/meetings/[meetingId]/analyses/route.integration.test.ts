@@ -24,7 +24,7 @@ const modelResult = {
       description: null,
       assignee: "Мария",
       due_date: "2026-12-11",
-      source_quote: "Мария, можеш ли да довършиш регистрацията до петък?",
+      source_quotes: ["Мария, можеш ли да довършиш регистрацията до петък?", "Мария: Да, ще я довърша."],
     },
   ],
 };
@@ -138,6 +138,7 @@ describe.skipIf(!integrationEnabled)("AI analysis endpoints (local Supabase)", (
         due_date: "2026-12-11",
         review_status: "pending_review",
         source_excerpt: "Мария, можеш ли да довършиш регистрацията до петък?",
+        source_excerpts: ["Мария, можеш ли да довършиш регистрацията до петък?", "Мария: Да, ще я довърша."],
       }),
     ]);
   });

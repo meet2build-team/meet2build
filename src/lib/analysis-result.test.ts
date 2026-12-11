@@ -12,7 +12,7 @@ const proposal = {
   description: "Грешките да са на български.",
   assignee: "Мария",
   due_date: "2026-12-11",
-  source_quote: "Мария, можеш ли да довършиш регистрацията до петък?",
+  source_quotes: ["Мария, можеш ли да довършиш регистрацията до петък?", "Мария: Да, ще я довърша."],
 };
 
 function parseError(value: unknown) {
@@ -46,7 +46,7 @@ describe("parseAnalysisResult", () => {
         summary: null,
         decisions: [],
         proposals: [
-          { title: "Задача", description: null, assignee: null, due_date: null, source_quote: null },
+          { title: "Задача", description: null, assignee: null, due_date: null, source_quotes: [] },
         ],
       },
     });
@@ -57,7 +57,7 @@ describe("parseAnalysisResult", () => {
       summary: "   ",
       decisions: ["  Решение  ", "", "   "],
       proposals: [
-        { title: "  Задача ", description: "", assignee: " ", due_date: "", source_quote: "  думи  " },
+        { title: "  Задача ", description: "", assignee: " ", due_date: "", source_quotes: ["  думи  ", " "] },
       ],
     });
 
@@ -67,7 +67,7 @@ describe("parseAnalysisResult", () => {
         summary: null,
         decisions: ["Решение"],
         proposals: [
-          { title: "Задача", description: null, assignee: null, due_date: null, source_quote: "думи" },
+          { title: "Задача", description: null, assignee: null, due_date: null, source_quotes: ["думи"] },
         ],
       },
     });
@@ -108,6 +108,26 @@ describe("parseAnalysisResult", () => {
     expect(parseError({ summary: ["a"], proposals: [] })).toBe("summary must be text or null");
     expect(parseError({ decisions: "Решение", proposals: [] })).toBe("decisions must be an array");
     expect(parseError({ decisions: [1], proposals: [] })).toBe("decisions[0] must be text or null");
+  });
+
+  it("keeps up to three different source quotes", () => {
+    const parsed = parseAnalysisResult({
+      proposals: [{ title: "Задача", source_quotes: ["едно", "две", "едно", "три", "четири"] }],
+    });
+
+    expect(parsed.ok && parsed.result.proposals[0].source_quotes).toEqual(["едно", "две", "три"]);
+  });
+
+  it("refuses source quotes that are not a list of text", () => {
+    expect(parseError({ proposals: [{ title: "Задача", source_quotes: "думи" }] })).toBe(
+      "proposals[0].source_quotes must be an array",
+    );
+    expect(parseError({ proposals: [{ title: "Задача", source_quotes: [3] }] })).toBe(
+      "proposals[0].source_quotes[0] must be text or null",
+    );
+    expect(parseError({ proposals: [{ title: "Задача", source_quote: "думи" }] })).toBe(
+      'proposals[0]: unknown field "source_quote"',
+    );
   });
 
   it("refuses due dates that are not real YYYY-MM-DD dates", () => {

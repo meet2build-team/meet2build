@@ -5,7 +5,7 @@ export type TaskProposalDraft = {
   description: string | null;
   assignee: string | null;
   due_date: string | null;
-  source_quote: string | null;
+  source_quotes: string[];
 };
 
 export type AnalysisResult = {
@@ -24,8 +24,10 @@ export const PROPOSAL_FIELDS = [
   "description",
   "assignee",
   "due_date",
-  "source_quote",
+  "source_quotes",
 ] as const;
+
+export const MAX_SOURCE_QUOTES = 3;
 
 export const ANALYSIS_RESULT_SCHEMA = {
   type: "object",
@@ -67,10 +69,11 @@ export const ANALYSIS_RESULT_SCHEMA = {
             description:
               "The due date as YYYY-MM-DD, only when the meeting named a date; otherwise null.",
           },
-          source_quote: {
-            type: ["string", "null"],
+          source_quotes: {
+            type: "array",
             description:
-              "The exact words of the transcript the task came from, copied without changes, or null.",
+              "One to three passages of the transcript that show the task was agreed, each copied without changes. Empty when there is none.",
+            items: { type: "string" },
           },
         },
       },
@@ -118,8 +121,18 @@ function parseProposal(value: unknown, path: string): TaskProposalDraft {
     description: optionalText(value.description, `${path}.description`),
     assignee: optionalText(value.assignee, `${path}.assignee`),
     due_date: dueDate,
-    source_quote: optionalText(value.source_quote, `${path}.source_quote`),
+    source_quotes: parseSourceQuotes(value.source_quotes, `${path}.source_quotes`),
   };
+}
+function parseSourceQuotes(value: unknown, path: string): string[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value)) throw new InvalidResult(`${path} must be an array`);
+
+  const quotes = value.flatMap((item, index) => {
+    const quote = optionalText(item, `${path}[${index}]`);
+    return quote === null ? [] : [quote];
+  });
+  return [...new Set(quotes)].slice(0, MAX_SOURCE_QUOTES);
 }
 
 function parseDecisions(value: unknown): string[] {
