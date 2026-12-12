@@ -103,7 +103,7 @@ describe.skipIf(!integrationEnabled)("task approval and rejection endpoints (loc
     as(member);
     const first = await listed("A");
     expect(await json(await approve(ids.A, 1), 200)).toEqual(
-      Object.fromEntries(Object.entries(first).filter(([k]) => !["analysis_run", "source_excerpt"].includes(k))),
+      Object.fromEntries(Object.entries(first).filter(([k]) => !["analysis_run", "source_excerpt", "source_excerpts"].includes(k))),
     );
     expect(await json(await reject(ids.B, 1), 200)).toMatchObject({ review_status: "rejected", revision: 1 });
   });

@@ -5,7 +5,7 @@ import { REVIEW_STATUS_LABELS, formatDueDate } from "@/lib/analysis";
 import type { ProposalRow } from "@/lib/analysis-data";
 
 // One task proposal, read-only: title, review state, description, assignee,
-// due date and the source excerpt (#70). The comparison (#71) shows the same
+// due date and the source excerpts (#70, #62). The comparison (#71) shows the same
 // card in each column.
 export function TaskProposalCard({
   proposal,
@@ -32,7 +32,7 @@ export function TaskProposalCard({
         <dt className="text-muted-foreground">Срок</dt>
         <dd>{proposal.due_date ? formatDueDate(proposal.due_date) : "без срок"}</dd>
       </dl>
-      <SourceExcerpt excerpt={proposal.excerpt} />
+      <SourceExcerpt passages={proposal.passages} />
       {children}
     </article>
   );

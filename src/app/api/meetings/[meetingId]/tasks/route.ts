@@ -5,6 +5,7 @@ import { errorResponse, internalError, jsonResponse } from "@/lib/api/response";
 type Context = { params: Promise<{ meetingId: string }> };
 
 type Task = {
+  id: string;
   source_start: number | null;
   source_end: number | null;
   analysis_run: { transcript_version_id: string };
@@ -107,6 +108,25 @@ export async function GET(request: Request, { params }: Context) {
     }
   }
 
+  const verifiedIds = tasks.filter((task) => task.source_start !== null).map((task) => task.id);
+  const sources = new Map<string, [number, number][]>();
+
+  if (verifiedIds.length > 0) {
+    const rows = await auth.supabase
+      .from("task_proposal_sources")
+      .select("task_id, source_start, source_end")
+      .in("task_id", verifiedIds)
+      .order("task_id")
+      .order("position");
+
+    if (rows.error) return internalError("Failed to load task sources", rows.error);
+    for (const row of rows.data ?? []) {
+      const list = sources.get(row.task_id) ?? [];
+      list.push([row.source_start, row.source_end]);
+      sources.set(row.task_id, list);
+    }
+  }
+
   return jsonResponse({
     tasks: tasks.map((task) => {
       const text = texts.get(task.analysis_run.transcript_version_id);
@@ -114,7 +134,13 @@ export async function GET(request: Request, { params }: Context) {
         text && task.source_start !== null && task.source_end !== null
           ? text.slice(task.source_start, task.source_end).join("")
           : null;
-      return { ...task, source_excerpt: excerpt };
+      const ranges =
+        sources.get(task.id) ??
+        (task.source_start !== null && task.source_end !== null
+          ? [[task.source_start, task.source_end] as [number, number]]
+          : []);
+      const excerpts = text ? ranges.map(([start, end]) => text.slice(start, end).join("")) : [];
+      return { ...task, source_excerpt: excerpt, source_excerpts: excerpts };
     }),
   });
 }

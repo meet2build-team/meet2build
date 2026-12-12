@@ -158,9 +158,9 @@ describe("GET /api/meetings/{meetingId}/tasks", () => {
 
     await expectJson(await list(), 200, {
       tasks: [
-        { ...tasks[0], source_excerpt: "Bo " },
-        { ...tasks[1], source_excerpt: "👋 Ana" },
-        { ...tasks[2], source_excerpt: null },
+        { ...tasks[0], source_excerpt: "Bo ", source_excerpts: ["Bo "] },
+        { ...tasks[1], source_excerpt: "👋 Ana", source_excerpts: ["👋 Ana"] },
+        { ...tasks[2], source_excerpt: null, source_excerpts: [] },
       ],
     });
 
@@ -191,7 +191,7 @@ describe("GET /api/meetings/{meetingId}/tasks", () => {
     const { supabase } = signIn({ task_proposals: ok(tasks) });
 
     await expectJson(await list(), 200, {
-      tasks: tasks.map((t) => ({ ...t, source_excerpt: null })),
+      tasks: tasks.map((t) => ({ ...t, source_excerpt: null, source_excerpts: [] })),
     });
     expect(supabase.from).not.toHaveBeenCalledWith("transcript_versions");
   });
@@ -205,7 +205,7 @@ describe("GET /api/meetings/{meetingId}/tasks", () => {
     });
 
     await expectJson(await list(meetingId, `?analysis_run_id=${runA}`), 200, {
-      tasks: [{ ...tasks[0], source_excerpt: null }],
+      tasks: [{ ...tasks[0], source_excerpt: null, source_excerpts: [] }],
     });
     expect(queries.analysis_runs.select).toHaveBeenCalledWith(
       "id, transcript_versions!inner(meeting_id)",
