@@ -62,7 +62,7 @@ function setup(...begins: (Begin | { error: { code: string; message: string } })
     createIssue: vi.fn(),
     findIssuesByLabel: vi.fn(),
   };
-  const sleep = vi.fn(async (_ms: number) => {});
+  const sleep = vi.fn(async () => {});
   const beginExport = vi.fn(async (): Promise<RpcReply> => {
     const next = begins.shift();
     if (!next) throw new Error("No begin result left");
@@ -376,6 +376,107 @@ describe("an existing export", () => {
     expect(finishExport).not.toHaveBeenCalled();
   });
 
+      it("keeps an old processing export reserved after two empty searches", async () => {
+    const { deps, jira, beginExport, finishExport, sleep } = setup({
+      should_send: false,
+      export: record({ created_at: ago(settleMs + 1_000) }),
+    });
+    jira.findIssuesByLabel.mockResolvedValue([]);
+
+    const outcome = await exportTaskToJira(taskId, 2, deps);
+
+    expect(outcome).toMatchObject({
+      kind: "unknown",
+      export: { id: exportId, status: "unknown" },
+    });
+    expect(beginExport).toHaveBeenCalledTimes(1);
+    expect(jira.findIssuesByLabel).toHaveBeenCalledTimes(2);
+    expect(sleep).toHaveBeenCalledWith(recheckDelayMs);
+    expect(jira.createIssue).not.toHaveBeenCalled();
+    expect(finishExport).toHaveBeenCalledTimes(1);
+    expect(finishExport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        p_export_id: exportId,
+        p_status: "unknown",
+        p_verified_no_issue: false,
+      }),
+    );
+  });
+
+  it.each([5_000, settleMs * 2])(
+    "keeps an unknown export aged %i ms unchanged after empty searches",
+    async (age: number) => {
+      const existing = record({
+        status: "unknown",
+        created_at: ago(age),
+        error_message: "Jira did not confirm the request",
+      });
+      const { deps, jira, beginExport, finishExport } = setup({
+        should_send: false,
+        export: existing,
+      });
+      jira.findIssuesByLabel.mockResolvedValue([]);
+
+      const outcome = await exportTaskToJira(taskId, 2, deps);
+
+      expect(outcome).toEqual({ kind: "unknown", export: existing });
+      expect(beginExport).toHaveBeenCalledTimes(1);
+      expect(jira.findIssuesByLabel).toHaveBeenCalledTimes(2);
+      expect(finishExport).not.toHaveBeenCalled();
+      expect(jira.createIssue).not.toHaveBeenCalled();
+    },
+  );
+
+  it("finds the existing issue on a later request without creating another", async () => {
+    const existing = record({
+      status: "unknown",
+      error_message: "Jira did not confirm the request",
+    });
+    const { deps, jira, beginExport, finishExport } = setup(
+      { should_send: false, export: existing },
+      { should_send: false, export: existing },
+      { should_send: false, export: existing },
+    );
+    jira.findIssuesByLabel
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ id: "10042", key: "PROJ-7" }]);
+
+    const first = await exportTaskToJira(taskId, 2, deps);
+    const second = await exportTaskToJira(taskId, 2, deps);
+
+    expect(first.kind).toBe("unknown");
+    expect(second.kind).toBe("unknown");
+    expect(finishExport).not.toHaveBeenCalled();
+    expect(jira.createIssue).not.toHaveBeenCalled();
+
+    const third = await exportTaskToJira(taskId, 2, deps);
+
+    expect(third).toMatchObject({
+      kind: "exported",
+      created: false,
+      export: {
+        status: "succeeded",
+        jira_issue_key: "PROJ-7",
+      },
+    });
+    expect(beginExport).toHaveBeenCalledTimes(3);
+    expect(jira.findIssuesByLabel).toHaveBeenCalledTimes(5);
+    expect(finishExport).toHaveBeenCalledTimes(1);
+    expect(finishExport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        p_export_id: exportId,
+        p_status: "succeeded",
+        p_jira_issue_id: "10042",
+        p_jira_issue_key: "PROJ-7",
+        p_verified_no_issue: false,
+      }),
+    );
+    expect(jira.createIssue).not.toHaveBeenCalled();
+  });
+
   it("reports a recent processing export as in progress", async () => {
     const { deps, jira, finishExport } = setup({
       should_send: false,
@@ -407,32 +508,7 @@ describe("an existing export", () => {
     expect(jira.createIssue).not.toHaveBeenCalled();
   });
 
-  it("frees a task whose abandoned export is proven empty, then exports it", async () => {
-    const { deps, jira, finishExport, beginExport, sleep } = setup(
-      {
-        should_send: false,
-        export: record({ created_at: ago(settleMs + 1_000) }),
-      },
-      { should_send: true, export: record({ id: "6f7a8b9c-0d1e-4f2a-9b3c-4d5e6f7a8b9c" }) },
-    );
-    jira.findIssuesByLabel.mockResolvedValue([]);
-    jira.createIssue.mockResolvedValue({ id: "10043", key: "PROJ-8" });
 
-    const outcome = await exportTaskToJira(taskId, 2, deps);
-
-    expect(finishExport.mock.calls.map(([args]: [Record<string, unknown>]) => args.p_status)).toEqual([
-      "unknown",
-      "failed",
-      "succeeded",
-    ]);
-    expect(finishExport.mock.calls[1][0].p_verified_no_issue).toBe(true);
-    // The search is repeated once after a pause before the attempt is failed.
-    expect(jira.findIssuesByLabel).toHaveBeenCalledTimes(2);
-    expect(sleep).toHaveBeenCalledWith(recheckDelayMs);
-    expect(beginExport).toHaveBeenCalledTimes(2);
-    expect(jira.createIssue).toHaveBeenCalledTimes(1);
-    expect(outcome).toMatchObject({ kind: "exported", created: true });
-  });
 
   it("settles an unknown export when the search finds the issue, however recent", async () => {
     const { deps, jira, finishExport } = setup({
@@ -490,27 +566,7 @@ describe("an existing export", () => {
     expect(jira.findIssuesByLabel).toHaveBeenCalledTimes(1);
   });
 
-  it("fails a recent unknown export after two empty searches and exports again", async () => {
-    const { deps, jira, finishExport, beginExport } = setup(
-      {
-        should_send: false,
-        export: record({ status: "unknown", created_at: ago(5_000) }),
-      },
-      { should_send: true, export: record({ id: "6f7a8b9c-0d1e-4f2a-9b3c-4d5e6f7a8b9c" }) },
-    );
-    jira.findIssuesByLabel.mockResolvedValue([]);
-    jira.createIssue.mockResolvedValue({ id: "10043", key: "PROJ-8" });
 
-    const outcome = await exportTaskToJira(taskId, 2, deps);
-
-    expect(finishExport.mock.calls[0][0]).toMatchObject({
-      p_status: "failed",
-      p_verified_no_issue: true,
-    });
-    expect(beginExport).toHaveBeenCalledTimes(2);
-    expect(jira.createIssue).toHaveBeenCalledTimes(1);
-    expect(outcome).toMatchObject({ kind: "exported", created: true });
-  });
 
   it("keeps an unknown export unknown when the second search fails", async () => {
     const { deps, jira, finishExport } = setup({
@@ -542,30 +598,6 @@ describe("an existing export", () => {
     expect(jira.createIssue).not.toHaveBeenCalled();
   });
 
-  it("verifies an old unknown export is empty before it exports again", async () => {
-    const { deps, jira, finishExport } = setup(
-      {
-        should_send: false,
-        export: record({ status: "unknown", created_at: ago(settleMs * 2) }),
-      },
-      { should_send: true, export: record({ id: "6f7a8b9c-0d1e-4f2a-9b3c-4d5e6f7a8b9c" }) },
-    );
-    jira.findIssuesByLabel.mockResolvedValue([]);
-    jira.createIssue.mockResolvedValue({ id: "10043", key: "PROJ-8" });
-
-    await exportTaskToJira(taskId, 2, deps);
-
-    // The search ran before the new issue was created.
-    expect(jira.findIssuesByLabel.mock.invocationCallOrder[0]).toBeLessThan(
-      jira.createIssue.mock.invocationCallOrder[0],
-    );
-    expect(finishExport.mock.calls[0][0]).toMatchObject({
-      p_status: "failed",
-      p_verified_no_issue: true,
-      p_error_message: "Verified in Jira that the previous attempt created no issue",
-    });
-  });
-
   it("records the oldest issue when a search finds more than one", async () => {
     const { deps, jira, finishExport } = setup({
       should_send: false,
@@ -583,37 +615,37 @@ describe("an existing export", () => {
     );
   });
 
-  it("fails a processing row made for another Jira site without calling Jira", async () => {
-    const { deps, jira, finishExport } = setup(
-      {
-        should_send: false,
-        export: record({ jira_site_url: "https://evil.example.com" }),
-      },
-      { should_send: true, export: record({ id: "6f7a8b9c-0d1e-4f2a-9b3c-4d5e6f7a8b9c" }) },
-    );
-    jira.createIssue.mockResolvedValue({ id: "10043", key: "PROJ-8" });
+  it.each([
+    {
+      name: "another Jira site",
+      overrides: { jira_site_url: "https://other.atlassian.net" },
+    },
+    {
+      name: "another Jira project",
+      overrides: { jira_project_id: "OTHER" },
+    },
+  ])(
+    "requires manual verification for a processing export to $name",
+    async ({ overrides }: { overrides: Partial<ExportRecord> }) => {
+      for (const age of [5_000, settleMs + 1_000]) {
+        const { deps, jira, beginExport, finishExport } = setup({
+          should_send: false,
+          export: record({
+            ...overrides,
+            created_at: ago(age),
+          }),
+        });
 
-    await exportTaskToJira(taskId, 2, deps);
+        const outcome = await exportTaskToJira(taskId, 2, deps);
 
-    expect(jira.findIssuesByLabel).not.toHaveBeenCalled();
-    expect(finishExport.mock.calls[0][0]).toMatchObject({
-      p_status: "failed",
-      p_error_message: "The export was started for a different Jira site or project",
-      p_verified_no_issue: false,
-    });
-    expect(jira.createIssue).toHaveBeenCalledTimes(1);
-  });
-
-  it("fails a processing row made for another project", async () => {
-    const { deps, jira, finishExport } = setup(
-      { should_send: false, export: record({ jira_project_id: "99999" }) },
-      { should_send: true, export: record({ id: "6f7a8b9c-0d1e-4f2a-9b3c-4d5e6f7a8b9c" }) },
-    );
-    jira.createIssue.mockResolvedValue({ id: "1", key: "PROJ-1" });
-
-    await exportTaskToJira(taskId, 2, deps);
-    expect(finishExport.mock.calls[0][0].p_status).toBe("failed");
-  });
+        expect(outcome).toEqual({ kind: "manual_verification" });
+        expect(beginExport).toHaveBeenCalledTimes(1);
+        expect(finishExport).not.toHaveBeenCalled();
+        expect(jira.createIssue).not.toHaveBeenCalled();
+        expect(jira.findIssuesByLabel).not.toHaveBeenCalled();
+      }
+    },
+  );
 
   it("asks for manual verification of an unknown export for another site", async () => {
     const { deps, jira, finishExport } = setup({
@@ -631,22 +663,8 @@ describe("an existing export", () => {
     expect(jira.createIssue).not.toHaveBeenCalled();
     expect(finishExport).not.toHaveBeenCalled();
   });
-
-  it("stops after one repeat when the task stays reserved", async () => {
-    const stale = record({ created_at: ago(settleMs + 1_000) });
-    const { deps, jira, beginExport } = setup(
-      { should_send: false, export: stale },
-      { should_send: false, export: record({ created_at: ago(1_000) }) },
-    );
-    jira.findIssuesByLabel.mockResolvedValue([]);
-
-    expect(await exportTaskToJira(taskId, 2, deps)).toEqual({
-      kind: "in_progress",
-    });
-    expect(beginExport).toHaveBeenCalledTimes(2);
-    expect(jira.createIssue).not.toHaveBeenCalled();
-  });
 });
+
 
 describe("parseExportRecord and toPublicExport", () => {
   it("accepts a row with Postgres timestamps", () => {

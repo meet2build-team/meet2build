@@ -9,14 +9,12 @@ import {
   taskLabel,
 } from "@/lib/jira/payload";
 
-// A processing export older than this was abandoned (its request died) and is
-// treated as unknown. It is much longer than a whole request, which the
-// route limits to 60 seconds.
+// An old processing export is checked as unknown.
+// Its reservation remains active.
 export const settleMs = 120_000;
 
-// Jira's search index can lag behind a new issue, so when a search finds
-// nothing it is repeated once after this pause before the earlier attempt is
-// declared failed.
+// Repeat an empty search once to allow for indexing delays.
+// Two empty searches still leave the result unknown.
 export const recheckDelayMs = 3_000;
 
 export type RpcError = { code?: string; message?: string };
@@ -305,15 +303,12 @@ async function sendExport(
   return recordSuccess(record, issue, true, deps);
 }
 
-// Checks what happened to an export whose result is unknown. It looks for
-// the task's label in Jira. If nothing is found it looks once more after a
-// few seconds, because the search index can lag. Only when both searches find
-// nothing is the earlier attempt recorded as failed, which allows a new one.
-// A search that cannot be completed leaves the export unknown.
+// Looks for an issue from an earlier export.
+// Empty or failed searches leave the export unknown.
 async function verifyUnknown(
   record: ExportRecord,
   deps: ExportDeps,
-): Promise<ExportOutcome | { kind: "retry" }> {
+): Promise<ExportOutcome> {
   const sleep = deps.sleep ?? ((ms: number) => wait(ms));
   const label = taskLabel(record.task_id);
 
@@ -329,64 +324,47 @@ async function verifyUnknown(
     return { kind: "unknown", export: record };
   }
 
-  if (found.length > 0) return recordSuccess(record, found[0], false, deps);
+  if (found.length > 0) {
+    return recordSuccess(record, found[0], false, deps);
+  }
 
-  const done = await finish(
-    deps,
-    finishArgs(record.id, "failed", {
-      message: "Verified in Jira that the previous attempt created no issue",
-      verifiedNoIssue: true,
-    }),
-  );
-  return "error" in done
-    ? { kind: "database_error", stage: "finish", error: done.error }
-    : { kind: "retry" };
+  return { kind: "unknown", export: record };
 }
 
-// Handles an export that begin_jira_export returned instead of a new one.
+// Handles an export returned instead of a new reservation.
 async function resolveExisting(
   record: ExportRecord,
   deps: ExportDeps,
   nowMs: number,
-): Promise<ExportOutcome | { kind: "retry" }> {
+): Promise<ExportOutcome> {
   if (record.status === "succeeded") {
     return { kind: "exported", created: false, export: record };
   }
   if (record.status === "failed") return { kind: "invalid_response" };
 
-  // begin_jira_export accepts any site and project from any member, so the
-  // stored values are never used to reach Jira. A row that does not match
-  // the configuration was not made by this app.
+  // Jira settings may change while an export is still in progress.
+  // Verify a previous export only with its original destination.
   const mismatched =
     record.jira_site_url !== deps.config.siteUrl ||
     record.jira_project_id !== deps.config.projectKey;
   const ageMs = nowMs - Date.parse(record.created_at);
 
   if (record.status === "processing") {
-    if (mismatched) {
-      const done = await finish(
-        deps,
-        finishArgs(record.id, "failed", {
-          message: "The export was started for a different Jira site or project",
-        }),
-      );
-      return "error" in done
-        ? { kind: "database_error", stage: "finish", error: done.error }
-        : { kind: "retry" };
-    }
+    if (mismatched) return { kind: "manual_verification" };
 
     if (ageMs < settleMs) return { kind: "in_progress" };
 
-    // The request that started it died before it recorded a result.
     const marked = await finish(
       deps,
       finishArgs(record.id, "unknown", {
         message: "The export did not finish and its result is not known",
       }),
     );
+
     if ("error" in marked) {
       return { kind: "database_error", stage: "finish", error: marked.error };
     }
+
     return verifyUnknown(marked.record, deps);
   }
 
@@ -394,13 +372,8 @@ async function resolveExisting(
   return verifyUnknown(record, deps);
 }
 
-// Exports an approved task to Jira at most once.
-//
-// begin_jira_export checks that the user is a project member, that the
-// revision is the one the user approved and that the task is approved. It
-// locks the task against edits and allows one active export per task, so a
-// second request gets the existing export back instead of a new one. This
-// function then sends the issue, or verifies an earlier attempt first.
+// The database authorizes the caller and reserves the task.
+// An existing export is checked without starting another one.
 export async function exportTaskToJira(
   taskId: string,
   expectedRevision: number,
@@ -408,42 +381,36 @@ export async function exportTaskToJira(
 ): Promise<ExportOutcome> {
   const now = deps.now ?? Date.now;
 
-  // The second round only happens after an earlier attempt was proven to
-  // have created no issue, or was a row that did not belong to this app.
-  for (let round = 0; round < 2; round++) {
-    let result;
-    try {
-      result = await deps.beginExport({
-        p_task_id: taskId,
-        p_expected_revision: expectedRevision,
-        p_jira_site_url: deps.config.siteUrl,
-        p_jira_project_id: deps.config.projectKey,
-      });
-    } catch {
-      return {
-        kind: "database_error",
-        stage: "begin",
-        error: { message: "Request failed" },
-      };
-    }
-
-    if (result.error) {
-      return { kind: "database_error", stage: "begin", error: result.error };
-    }
-
-    const data = result.data as
-      | { should_send?: unknown; export?: unknown }
-      | null;
-    const record = parseExportRecord(data?.export);
-    if (!record || typeof data?.should_send !== "boolean") {
-      return { kind: "invalid_response" };
-    }
-
-    if (data.should_send) return sendExport(record, deps);
-
-    const existing = await resolveExisting(record, deps, now());
-    if (existing.kind !== "retry") return existing;
+  let result;
+  try {
+    result = await deps.beginExport({
+      p_task_id: taskId,
+      p_expected_revision: expectedRevision,
+      p_jira_site_url: deps.config.siteUrl,
+      p_jira_project_id: deps.config.projectKey,
+    });
+  } catch {
+    return {
+      kind: "database_error",
+      stage: "begin",
+      error: { message: "Request failed" },
+    };
   }
 
-  return { kind: "in_progress" };
+  if (result.error) {
+    return { kind: "database_error", stage: "begin", error: result.error };
+  }
+
+  const data = result.data as
+    | { should_send?: unknown; export?: unknown }
+    | null;
+  const record = parseExportRecord(data?.export);
+
+  if (!record || typeof data?.should_send !== "boolean") {
+    return { kind: "invalid_response" };
+  }
+
+  if (data.should_send) return sendExport(record, deps);
+
+  return resolveExisting(record, deps, now());
 }
