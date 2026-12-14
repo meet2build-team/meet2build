@@ -1,0 +1,23 @@
+services:
+  app:
+    environment:
+      DIARIZATION_ENABLED: "true"
+      DIARIZATION_URL: http://diarization:8000
+      DIARIZATION_API_TOKEN: ${DIARIZATION_API_TOKEN:-}
+
+  diarization:
+    build:
+      context: ./docker/diarization
+    image: meet2build-diarization:pyannote-4.1.1
+    init: true
+    command: ["python", "/app/server.py"]
+    environment:
+      DIARIZATION_API_TOKEN: ${DIARIZATION_API_TOKEN:-}
+    volumes:
+      - pyannote_models:/models:ro
+    cpus: 4.0
+
+volumes:
+  pyannote_models:
+    external: true
+    name: meet2build-pyannote-community1
