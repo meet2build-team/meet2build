@@ -1,7 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { AudioUploader } from "@/components/audio-uploader";
+import {
+  AudioUploader,
+  type UploadedAudioFile,
+} from "@/components/audio-uploader";
 import { MeetingTextInput, TxtFileInput } from "@/components/meeting-text-input";
 import { Button } from "@/components/ui/button";
 
@@ -16,12 +19,17 @@ type Tab = (typeof TABS)[number]["id"];
 type Props = {
   meetingId: string;
   latestVersionId: string | null;
+  uploadedAudio: UploadedAudioFile[] | null;
 };
 
 // The three ways to add the content of a meeting (FR-02): typed text and a
 // TXT file are saved directly, and only audio needs transcription (#68).
 // Hidden tabs stay mounted, so switching does not lose an upload in progress.
-export function MeetingContent({ meetingId, latestVersionId }: Props) {
+export function MeetingContent({
+  meetingId,
+  latestVersionId,
+  uploadedAudio,
+}: Props) {
   const [tab, setTab] = useState<Tab>("text");
 
   return (
@@ -65,7 +73,11 @@ export function MeetingContent({ meetingId, latestVersionId }: Props) {
         aria-labelledby="content-tab-audio"
         hidden={tab !== "audio"}
       >
-        <AudioUploader meetingId={meetingId} latestVersionId={latestVersionId} />
+        <AudioUploader
+          meetingId={meetingId}
+          latestVersionId={latestVersionId}
+          uploadedAudio={uploadedAudio}
+        />
       </div>
     </div>
   );

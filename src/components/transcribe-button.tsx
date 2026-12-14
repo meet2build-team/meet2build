@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -25,6 +25,7 @@ type Props = {
 // user can try again without uploading it again.
 export function TranscribeButton({ meetingId, fileId, latestVersionId }: Props) {
   const router = useRouter();
+  const languageId = useId();
   const [language, setLanguage] = useState("bg");
   const [error, setError] = useState("");
   const [isRunning, setIsRunning] = useState(false);
@@ -57,9 +58,9 @@ export function TranscribeButton({ meetingId, fileId, latestVersionId }: Props) 
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="transcription-language">Език на записа</Label>
+          <Label htmlFor={languageId}>Език на записа</Label>
           <select
-            id="transcription-language"
+            id={languageId}
             value={language}
             onChange={(event) => setLanguage(event.target.value)}
             disabled={isRunning}

@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
+import type { UploadedAudioFile } from "@/components/audio-uploader";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { MeetingContent } from "@/components/meeting-content";
 import { ProcessingHistory } from "@/components/processing-history";
@@ -73,13 +74,16 @@ async function Meeting({
     return <MeetingNotFound />;
   }
 
-  const [project, versions] = await Promise.all([
+  const [project, versions, audio] = await Promise.all([
     auth.supabase.from("projects").select("name").eq("id", meeting.data.project_id).maybeSingle(),
     auth.supabase
       .from("transcript_versions")
       .select("id, version_number, created_at")
       .eq("meeting_id", meetingId)
       .order("version_number", { ascending: false }),
+    auth.supabase.rpc("list_uploaded_meeting_audio", {
+      p_meeting_id: meetingId,
+    }),
   ]);
 
   if (project.error) {
@@ -88,6 +92,16 @@ async function Meeting({
   if (versions.error) {
     throw new Error("Failed to load the transcript versions", { cause: versions.error });
   }
+
+  if (audio.error) {
+    console.error("Failed to load uploaded audio", {
+      code: audio.error.code,
+    });
+  }
+
+  const uploadedAudio: UploadedAudioFile[] | null = audio.error
+    ? null
+    : ((audio.data ?? []) as UploadedAudioFile[]);
 
   const history: VersionRow[] = versions.data ?? [];
   const latest = history[0];
@@ -155,7 +169,11 @@ async function Meeting({
             Транскрипция е нужна само за аудиозапис. Текст и TXT файл се ползват директно.
           </p>
         </div>
-        <MeetingContent meetingId={meetingId} latestVersionId={latest?.id ?? null} />
+        <MeetingContent
+          meetingId={meetingId}
+          latestVersionId={latest?.id ?? null}
+          uploadedAudio={uploadedAudio}
+        />
       </section>
 
       <section className="flex flex-col gap-4">

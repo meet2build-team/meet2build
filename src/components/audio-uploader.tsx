@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { formatDateTime } from "@/lib/analysis";
 import { TranscribeButton } from "@/components/transcribe-button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -29,15 +31,26 @@ type Status =
   | { kind: "failed"; step: UploadStep; message: string }
   | { kind: "uploaded"; fileId: string };
 
+export type UploadedAudioFile = {
+  file_id: string;
+  original_name: string;
+  format: "mp3" | "wav";
+  size_bytes: number;
+  uploaded_at: string;
+};
+
 type Props = {
   meetingId: string;
   latestVersionId: string | null;
+  uploadedAudio: UploadedAudioFile[] | null;
 };
 
-// Uploads a WAV or MP3 recording to the meeting (#28) and then offers to
-// transcribe it (#29). The uploaded file is kept until the page is reloaded,
-// because clients cannot list the files uploaded earlier.
-export function AudioUploader({ meetingId, latestVersionId }: Props) {
+// Uploads a new recording and offers transcription immediately.
+export function AudioUploader({
+  meetingId,
+  latestVersionId,
+  uploadedAudio,
+}: Props) {
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState("");
   const [status, setStatus] = useState<Status>({ kind: "idle" });
@@ -165,6 +178,12 @@ export function AudioUploader({ meetingId, latestVersionId }: Props) {
             latestVersionId={latestVersionId}
           />
         ))}
+
+      <UploadedAudioList
+        meetingId={meetingId}
+        latestVersionId={latestVersionId}
+        uploadedAudio={uploadedAudio}
+      />
     </div>
   );
 }
@@ -185,4 +204,82 @@ function stepState(status: Status, step: UploadStep) {
   if (index < current) return "done";
   if (index > current) return "waiting";
   return status.kind === "running" ? "running" : "failed";
+}
+
+function UploadedAudioList({
+  meetingId,
+  latestVersionId,
+  uploadedAudio: files,
+}: Props) {
+  const router = useRouter();
+  const selectId = useId();
+  const [selectedId, setSelectedId] = useState("");
+  const [isRefreshing, startTransition] = useTransition();
+
+  const selected = files?.find((file) => file.file_id === selectedId) ?? null;
+
+  return (
+    <section className="flex flex-col gap-3 border-t pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-medium">Качени записи</h3>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={isRefreshing}
+          onClick={() => startTransition(() => router.refresh())}
+        >
+          {isRefreshing ? "Обновяване..." : "Обнови списъка"}
+        </Button>
+      </div>
+
+      {files === null ? (
+        <Alert variant="destructive">
+          <AlertDescription>
+            Качените записи не можаха да се заредят. Опитай да обновиш списъка.
+          </AlertDescription>
+        </Alert>
+      ) : files.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          Още няма потвърдени аудиозаписи към тази среща.
+        </p>
+      ) : (
+        <>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={selectId}>Избери качен запис</Label>
+            <select
+              id={selectId}
+              value={selected?.file_id ?? ""}
+              onChange={(event) => setSelectedId(event.target.value)}
+              disabled={isRefreshing}
+              className="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 text-sm"
+            >
+              <option value="">Избери запис...</option>
+              {files.map((file) => (
+                <option key={file.file_id} value={file.file_id}>
+                  {file.original_name} · {(file.size_bytes / 1_000_000).toFixed(2)} MB
+                  {" · "}
+                  {formatDateTime(file.uploaded_at)}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {selected !== null &&
+            (selected.size_bytes > MAX_TRANSCRIPTION_BYTES ? (
+              <p className="text-sm text-muted-foreground">
+                Записът е над 25 MB и не може да се транскрибира.
+              </p>
+            ) : (
+              <TranscribeButton
+                key={selected.file_id}
+                meetingId={meetingId}
+                fileId={selected.file_id}
+                latestVersionId={latestVersionId}
+              />
+            ))}
+        </>
+      )}
+    </section>
+  );
 }
