@@ -278,6 +278,7 @@ describe("beginJiraExport", () => {
       409,
       "Task must be approved before Jira export",
     ],
+    ["PT409", "Something else", 409, "Jira export conflict"],
   ])("maps database error %s (%s) to %i", async (code, message, status, error) => {
     const { client } = fakeClient({}, { data: null, error: { code, message } });
     await expectError(await beginJiraExport(client, taskId, 2, destination), status, error);

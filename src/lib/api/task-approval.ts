@@ -6,31 +6,13 @@ import type { createClient } from "@/lib/supabase/server";
 //
 // The rule is enforced by the begin_jira_export database function, which in
 // one transaction checks membership, the revision and the approval, reserves
-// the export and stores a snapshot of the approved task. This module only
-// calls it with the signed-in user's client and maps its errors.
+// the export and stores a snapshot of the approved task. A task that is not
+// approved gets no reservation, so it can never be sent to Jira.
 //
-// Usage in a Jira export route handler (Developer 5):
-//
-//   const auth = await authenticate();
-//   if (auth instanceof Response) return auth;
-//   const body = await readJsonObject(request);
-//   if (body instanceof Response) return body;
-//   // The destination comes from the project's saved Jira settings,
-//   // never from the request body.
-//   const reservation = await beginJiraExport(
-//     auth.supabase, taskId, body.expectedRevision, { siteUrl, projectId });
-//   if (reservation instanceof Response) return reservation;
-//   if (!reservation.should_send) {
-//     // An earlier request reserved this task. Report reservation.export
-//     // (processing, unknown or succeeded); never create another issue.
-//   }
-//   // Create the issue from reservation.export.task_snapshot, then record
-//   // the result with finish_jira_export (service_role only).
-//
-// A reservation left in "processing" (for example after a crash) or marked
-// "unknown" may already have created a Jira issue. Reconcile it by looking
-// the issue up in Jira before recording the result; never retry blindly.
-// The database lets "processing" become "failed" without that check.
+// The Jira export route (POST /api/tasks/{taskId}/jira) calls the function
+// through lib/jira/export-service.ts, which also reconciles "processing" and
+// "unknown" exports, and answers its errors with beginJiraExportError. So
+// every caller gets the same 409 for a task that is not approved or changed.
 
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>;
 
@@ -203,28 +185,34 @@ export async function beginJiraExport(
     p_jira_project_id: projectId,
   });
 
-  if (error) {
-    switch (error.code) {
-      // The database rejected the task ID, revision or destination.
-      case "22023":
-        return errorResponse(400, "Invalid Jira export request");
-      // The session ended before the call.
-      case "42501":
-        return errorResponse(401, "Unauthorized");
-      // The task does not exist or the user is not a project member.
-      case "PT404":
-        return errorResponse(404, "Task not found");
-      // The task is not approved, or changed after expectedRevision.
-      case "PT409":
-        return errorResponse(
-          409,
-          error.message === "Task proposal must be approved before Jira export"
-            ? "Task must be approved before Jira export"
-            : "Task revision conflict",
-        );
-    }
-    return internalError("Failed to begin Jira export", error);
-  }
+  if (error) return beginJiraExportError(error);
 
   return data as JiraExportReservation;
+}
+
+// Maps a begin_jira_export error to the API response: 400 invalid input,
+// 401 no session, 404 missing or inaccessible task, 409 task not approved or
+// changed after the expected revision, 500 otherwise.
+export function beginJiraExportError(error: { code?: string; message?: string }) {
+  switch (error.code) {
+    // The database rejected the task ID, revision or destination.
+    case "22023":
+      return errorResponse(400, "Invalid Jira export request");
+    // The session ended before the call.
+    case "42501":
+      return errorResponse(401, "Unauthorized");
+    // The task does not exist or the user is not a project member.
+    case "PT404":
+      return errorResponse(404, "Task not found");
+    case "PT409":
+      switch (error.message) {
+        case "Task proposal must be approved before Jira export":
+          return errorResponse(409, "Task must be approved before Jira export");
+        case "Task proposal revision conflict":
+          return errorResponse(409, "Task revision conflict");
+        default:
+          return errorResponse(409, "Jira export conflict");
+      }
+  }
+  return internalError("Failed to begin Jira export", error);
 }

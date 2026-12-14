@@ -463,7 +463,7 @@ describe("POST /api/tasks/[taskId]/jira", () => {
   });
 
   it.each([
-    [{ code: "22023", message: "x" }, 400, "Invalid task ID or revision"],
+    [{ code: "22023", message: "x" }, 400, "Invalid Jira export request"],
     [{ code: "42501", message: "x" }, 401, "Unauthorized"],
     [{ code: "PT404", message: "x" }, 404, "Task not found"],
     [
@@ -480,13 +480,15 @@ describe("POST /api/tasks/[taskId]/jira", () => {
     [{ code: "XX000", message: "boom" }, 500, "Internal server error"],
   ])("maps the database error %j to %i", async (error, status, message) => {
     const { state } = signIn();
-    serviceClient();
+    const service = serviceClient();
     state.begin = { data: null, error };
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
 
     await expectError(await POST(post(), context()), status, message);
+    // Nothing reaches Jira and no export result is recorded.
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(service.rpc).not.toHaveBeenCalled();
   });
 
   it("returns 502 and records a failure when Jira rejects the issue", async () => {

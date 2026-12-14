@@ -2,10 +2,10 @@ import { authenticate } from "@/lib/api/auth";
 import { loadJiraConnection } from "@/lib/api/jira-connection";
 import { isUuid, readJsonObject } from "@/lib/api/request";
 import { errorResponse, internalError, jsonResponse } from "@/lib/api/response";
+import { beginJiraExportError } from "@/lib/api/task-approval";
 import { createJiraClient } from "@/lib/jira/client";
 import { buildJiraConfig, readJiraOptions } from "@/lib/jira/config";
 import {
-  type RpcError,
   exportTaskToJira,
   parseExportRecord,
   toPublicExport,
@@ -27,24 +27,13 @@ const maxRevision = 2_147_483_647;
 // new one starts only after an earlier one failed, so this is generous.
 const maxHistory = 20;
 
-// begin_jira_export raises PT409 for these two reasons.
-function conflictMessage(error: RpcError) {
-  switch (error.message) {
-    case "Task proposal must be approved before Jira export":
-      return "Task must be approved before Jira export";
-    case "Task proposal revision conflict":
-      return "Task revision conflict";
-    default:
-      return "Jira export conflict";
-  }
-}
-
 // Exports an approved task to Jira. The body is { expected_revision }, the
 // revision the user approved. Any project member may export.
 //
 // The begin_jira_export database function checks membership, the revision
 // and the approval, locks the task against edits and allows one active
-// export per task. It runs as the user. The result is recorded with
+// export per task. It runs as the user, and the task approval module
+// (lib/api/task-approval.ts) maps its errors. The result is recorded with
 // finish_jira_export, which only the service role may call, so a user cannot
 // claim an export succeeded. The Jira site, project key and credentials are
 // the project's saved Jira settings (loadJiraConnection), never anything from
@@ -144,25 +133,12 @@ export async function POST(request: Request, { params }: Context) {
       );
     case "unknown":
       return jsonResponse({ export: toPublicExport(outcome.export) });
-    case "database_error": {
+    case "database_error":
       if (outcome.stage === "finish") {
         return internalError("Failed to record Jira export", outcome.error);
       }
-      switch (outcome.error.code) {
-        // The database rejected the task ID or revision.
-        case "22023":
-          return errorResponse(400, "Invalid task ID or revision");
-        // The session ended after the check above.
-        case "42501":
-          return errorResponse(401, "Unauthorized");
-        // The task does not exist or the user is not a project member.
-        case "PT404":
-          return errorResponse(404, "Task not found");
-        case "PT409":
-          return errorResponse(409, conflictMessage(outcome.error));
-      }
-      return internalError("Failed to start Jira export", outcome.error);
-    }
+      // 409 for a task that is not approved or changed; nothing was sent.
+      return beginJiraExportError(outcome.error);
     case "invalid_response":
       return internalError("Unexpected Jira export response", outcome.kind);
   }
