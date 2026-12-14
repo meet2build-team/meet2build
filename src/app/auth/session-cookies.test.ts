@@ -135,6 +135,22 @@ describe("session cookies", () => {
     expect(sessionCookies()).toHaveLength(0);
   });
 
+  it("stores no session when registration needs email confirmation", async () => {
+    // With confirmation on, Supabase Auth returns the user without a session.
+    respondWith(200, session.user);
+
+    const response = await signUp(
+      new Request("http://localhost:3000/api/auth/sign-up", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: "user@example.com", password: "secret123" }),
+      }),
+    );
+
+    expect(response.status).toBe(202);
+    expect(sessionCookies()).toHaveLength(0);
+  });
+
   it("stores the session after email confirmation", async () => {
     respondWith(200, session);
 

@@ -43,7 +43,7 @@ export function RegisterForm() {
           router.push("/projects");
           return;
         }
-        setNotice("Ако имейлът е нов, ще получиш писмо с линк за потвърждение. Отвори го и после влез.");
+        setNotice("Ако имейлът е нов, ще получиш писмо с линк за потвърждение. Отвори го, за да влезеш. Ако не го виждаш, провери папка „Спам“.");
       } else {
         const body = await response.json().catch(() => null);
         setError(translateApiError(body?.error));

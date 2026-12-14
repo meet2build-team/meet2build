@@ -30,6 +30,30 @@ docker compose run --rm app npm ci
 docker compose up
 ```
 
+## Потвърждение на имейл при регистрация
+
+По подразбиране потвърждението е изключено, за да работят локалната разработка и CI без писма: `POST /api/auth/sign-up` създава сесия веднага. Включва се от `supabase/.env.local` (не се качва в Git):
+
+```bash
+cp supabase/.env.example supabase/.env.local
+```
+
+| Режим | Редове в `supabase/.env.local` | Къде отиват писмата |
+|---|---|---|
+| Без потвърждение (по подразбиране) | — | — |
+| Потвърждение с Mailpit | `SUPABASE_AUTH_EMAIL_ENABLE_CONFIRMATIONS=true` | http://127.0.0.1:54324 |
+| Потвърждение с Brevo | горният ред, `SUPABASE_AUTH_EMAIL_SMTP_ENABLED=true` и `BREVO_*` | реалната пощенска кутия |
+
+След всяка промяна Supabase се рестартира (данните се запазват):
+
+```bash
+npx supabase stop && npx supabase start
+```
+
+За Brevo: `BREVO_SMTP_LOGIN` и `BREVO_SMTP_KEY` са от Brevo → SMTP & API → SMTP (SMTP ключ, не API ключ), а `BREVO_SENDER_EMAIL` е подател, потвърден в Brevo → Senders. Без собствен домейн писмата често попадат в „Спам“.
+
+Писмото ([supabase/templates/confirmation.html](supabase/templates/confirmation.html)) води към `/auth/confirm`, който потвърждава имейла, влиза в профила и пренасочва към проектите. Линкът важи 1 час и се използва само веднъж; невалиден, изтекъл или вече използван линк води към `/?error=confirmation_failed`. Непотвърден потребител не може да влезе, а съществуващите профили не се засягат.
+
 
 ## Проверки
 
