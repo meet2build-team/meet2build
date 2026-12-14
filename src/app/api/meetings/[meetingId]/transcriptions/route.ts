@@ -1,4 +1,9 @@
+import { assignSpeakers } from "@/lib/audio/assign-speakers";
 import { normalizeTranscription } from "@/lib/audio/normalize-transcription";
+import {
+  getDiarizationConfig,
+  requestDiarization,
+} from "@/lib/audio/request-diarization";
 import { requestGroqTranscription } from "@/lib/audio/request-groq-transcription";
 import { requireUser } from "@/lib/auth";
 
@@ -127,6 +132,22 @@ export async function POST(
     const apiKey = process.env.GROQ_API_KEY?.trim();
     if (!apiKey) return fail(503, "Transcription is not configured");
 
+    const diarizationSetting =
+      process.env.DIARIZATION_ENABLED?.trim() || "false";
+
+    if (diarizationSetting !== "true" && diarizationSetting !== "false") {
+      return fail(503, "Invalid diarization configuration");
+    }
+
+    const diarizationEnabled = diarizationSetting === "true";
+
+    const diarizationConfig =
+      diarizationEnabled ? getDiarizationConfig() : null;
+
+    if (diarizationEnabled && !diarizationConfig) {
+      return fail(503, "Diarization is not configured");
+    }
+
     const { data: file, error: downloadError } = await supabase.storage
       .from("meeting-files")
       .download(audio.storage_path, {}, { cache: "no-store", signal });
@@ -138,8 +159,10 @@ export async function POST(
     }
 
     const mimeType = audio.format === "wav" ? "audio/wav" : "audio/mpeg";
+    const audioBlob = file.slice(0, file.size, mimeType);
+
     const form = new FormData();
-    form.set("file", file.slice(0, file.size, mimeType), `audio.${audio.format}`);
+    form.set("file", audioBlob, `audio.${audio.format}`);
     form.set("model", "whisper-large-v3");
     form.set("response_format", "verbose_json");
     form.append("timestamp_granularities[]", "segment");
@@ -163,11 +186,67 @@ export async function POST(
     }
 
     let transcript: ReturnType<typeof normalizeTranscription>;
+
     try {
       transcript = normalizeTranscription(await groqResponse.json());
     } catch {
-      if (signal.aborted) return fail(504, "Transcription timed out");
+      if (signal.aborted || Date.now() >= deadline) {
+        return fail(504, "Transcription timed out");
+      }
       return fail(502, "Transcription provider returned an invalid result");
+    }
+
+    if (diarizationConfig) {
+      if (transcript.p_segments.length === 0) {
+        return fail(
+          502,
+          "Transcription provider returned no usable timed segments",
+        );
+      }
+
+      const diarizationResponse = await requestDiarization(
+        audioBlob,
+        diarizationConfig,
+        signal,
+        deadline,
+      );
+
+      if (
+        signal.aborted ||
+        Date.now() >= deadline ||
+        diarizationResponse?.status === 504
+      ) {
+        return fail(504, "Diarization timed out");
+      }
+
+      if (!diarizationResponse?.ok) {
+        const status = diarizationResponse?.status;
+        const unavailable =
+          status === 401 || status === 403 || status === 503;
+
+        return fail(
+          unavailable ? 503 : 502,
+          "Diarization service is unavailable or could not process the audio",
+        );
+      }
+
+      try {
+        const result: unknown = await diarizationResponse.json();
+
+        transcript = {
+          ...transcript,
+          p_segments: assignSpeakers(transcript.p_segments, result),
+        };
+      } catch {
+        if (signal.aborted || Date.now() >= deadline) {
+          return fail(504, "Diarization timed out");
+        }
+        return fail(502, "Diarization service returned an invalid result");
+      }
+    }
+
+    if (signal.aborted || Date.now() >= deadline) {
+      return fail(504, "Transcription timed out");
     }
 
     const { data: saved, error: saveError } = await supabase
@@ -186,7 +265,9 @@ export async function POST(
 
     return Response.json(saved, { status: 201, headers: noStore });
   } catch {
-    if (signal.aborted) return fail(504, "Transcription timed out");
+    if (signal.aborted || Date.now() >= deadline) {
+      return fail(504, "Transcription timed out");
+    }
     return fail(500, "Could not complete transcription");
   }
 }
