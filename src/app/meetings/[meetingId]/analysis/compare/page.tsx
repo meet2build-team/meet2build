@@ -65,8 +65,13 @@ async function Compare({
   const sameVersion =
     left !== undefined && right !== undefined && left.transcript_version_id === right.transcript_version_id;
 
+  const hasFailedRun =
+    left?.status === "failed" || right?.status === "failed";
+
   const proposals =
-    left && right && sameVersion ? await loadRunProposals(auth.supabase, [left, right]) : [];
+    left && right && sameVersion && !hasFailedRun
+      ? await loadRunProposals(auth.supabase, [left, right])
+      : [];
 
   return (
     <div className="flex flex-col gap-8">
@@ -111,6 +116,29 @@ async function Compare({
               <AlertDescription>
                 Може да се сравняват само анализи на една и съща версия на текста. Избраните са на
                 версия {left.version_number} и версия {right.version_number}.
+              </AlertDescription>
+                        </Alert>
+          ) : hasFailedRun ? (
+            <Alert variant="destructive">
+              <AlertDescription className="flex flex-col gap-2">
+                <p>
+                  Сравнението изисква два успешни анализа на една и съща
+                  версия. Един или и двата избрани анализа са неуспешни.
+                </p>
+                {[left, right]
+                  .filter((run) => run.status === "failed")
+                  .map((run) => (
+                    <p key={run.id}>
+                      {modelLabel(run.model)}:{" "}
+                      {run.failure_reason ?? "Причината не е записана."}
+                    </p>
+                  ))}
+                <Link
+                  href={`/meetings/${meetingId}/analysis`}
+                  className="underline"
+                >
+                  Към анализите
+                </Link>
               </AlertDescription>
             </Alert>
           ) : (
@@ -180,7 +208,9 @@ function RunPicker({
 }
 
 function runLabel(run: RunRow) {
-  return `Версия ${run.version_number} · ${modelLabel(run.model)} · ${formatDateTime(run.created_at)}`;
+  const statusLabel = run.status === "failed" ? " · неуспешен" : "";
+
+  return `Версия ${run.version_number} · ${modelLabel(run.model)} · ${formatDateTime(run.created_at)}${statusLabel}`;
 }
 
 function MeetingNotFound() {
