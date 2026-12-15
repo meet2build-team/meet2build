@@ -1,12 +1,22 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { formatDateTime, modelLabel } from "@/lib/analysis";
-import type { JiraExportRow, RunRow, VersionRow } from "@/lib/analysis-data";
+import type {
+  FailedTranscriptionRow,
+  JiraExportRow,
+  RunRow,
+  VersionRow,
+} from "@/lib/analysis-data";
+import {
+  transcriptionFailureMessages,
+  type TranscriptionFailureCode,
+} from "@/lib/transcription-failures";
 
 type Props = {
   meetingId: string;
   // Newest first; the first one is the latest version.
   versions: VersionRow[];
+  failedTranscriptions: FailedTranscriptionRow[];
   runs: RunRow[];
   exports: (JiraExportRow & { task_title: string })[];
 };
@@ -21,14 +31,30 @@ type Entry = {
   failed?: boolean;
 };
 
-// Everything that happened to a meeting, newest first (#73): every
-// transcript version, every analysis run and every Jira export. A run opens
-// on the analysis screen, which is read-only for earlier runs. Failed
-// transcription attempts are not stored anywhere yet, so they are not listed.
-export function ProcessingHistory({ meetingId, versions, runs, exports }: Props) {
+// Everything that happened to a meeting, newest first (#73, FR-08): every
+// transcript version, every failed transcription, every analysis run and
+// every Jira export. A run opens on the analysis screen, which is read-only
+// for earlier runs.
+export function ProcessingHistory({
+  meetingId,
+  versions,
+  failedTranscriptions,
+  runs,
+  exports,
+}: Props) {
   const latestVersionId = versions[0]?.id;
 
   const entries: Entry[] = [
+    ...failedTranscriptions.map((attempt) => ({
+      key: `transcription-${attempt.id}`,
+      time: attempt.created_at,
+      kind: "Транскрипция",
+      text: `Транскрипцията на „${attempt.file_name}“ не успя: ${
+        transcriptionFailureMessages[attempt.failure_code as TranscriptionFailureCode] ??
+        "възникна грешка"
+      }`,
+      failed: true,
+    })),
     ...versions.map((version) => ({
       key: `version-${version.id}`,
       time: version.created_at,

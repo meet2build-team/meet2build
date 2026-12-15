@@ -12,9 +12,11 @@ import { TranscriptEditor, type TranscriptSegment } from "@/components/transcrip
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
+  loadFailedTranscriptions,
   loadJiraExports,
   loadRunTaskTitles,
   loadRuns,
+  type FailedTranscriptionRow,
   type JiraExportRow,
   type RunRow,
 } from "@/lib/analysis-data";
@@ -107,26 +109,34 @@ async function Meeting({
   const latest = history[0];
   const shown = history.find((version) => version.id === requestedVersionId) ?? latest;
 
-  // The processing history (#73): analysis runs and Jira exports. If it
-  // cannot be read, the transcript is still shown.
+  // The processing history (#73, FR-08): failed transcriptions, analysis
+  // runs and Jira exports. If it cannot be read, the transcript is still
+  // shown.
   let processing: {
+    failedTranscriptions: FailedTranscriptionRow[];
     runs: RunRow[];
     exports: (JiraExportRow & { task_title: string })[];
   } | null = null;
   try {
-    const runs = await loadRuns(auth.supabase, history);
+    const [failedTranscriptions, runs] = await Promise.all([
+      loadFailedTranscriptions(auth.supabase, meetingId),
+      loadRuns(auth.supabase, history),
+    ]);
     const taskTitles = await loadRunTaskTitles(
       auth.supabase,
       runs.map((run) => run.id),
     );
     const exports = await loadJiraExports(auth.supabase, [...taskTitles.keys()]);
     processing = {
+      failedTranscriptions,
       runs,
       exports: exports.map((row) => ({ ...row, task_title: taskTitles.get(row.task_id) ?? "" })),
     };
   } catch (error) {
     console.error("Failed to load the processing history", error);
   }
+  // Also shown before the first version, when a transcription has failed.
+  const hasHistory = history.length > 0 || (processing?.failedTranscriptions.length ?? 0) > 0;
 
   let fullText = "";
   let segments: TranscriptSegment[] = [];
@@ -239,17 +249,18 @@ async function Meeting({
         </section>
       )}
 
-      {history.length > 0 && (
+      {hasHistory && (
         <section className="flex flex-col gap-3">
           <h2 className="text-lg font-semibold">История на обработката</h2>
           <p className="text-sm text-muted-foreground">
-            Всичко, което се е случило със срещата, най-новото най-горе: версии на текста, анализи и
-            изпращания в Jira.
+            Всичко, което се е случило със срещата, най-новото най-горе: версии на текста, неуспешни
+            транскрипции, анализи и изпращания в Jira.
           </p>
           {processing ? (
             <ProcessingHistory
               meetingId={meetingId}
               versions={history}
+              failedTranscriptions={processing.failedTranscriptions}
               runs={processing.runs}
               exports={processing.exports}
             />

@@ -295,6 +295,33 @@ export async function loadJiraExports(
   return ((exports.data ?? []) as ExportQueryRow[]).map(toJiraExport);
 }
 
+// A failed audio transcription (FR-08). failure_code is one of
+// TranscriptionFailureCode; the history translates it.
+export type FailedTranscriptionRow = {
+  id: string;
+  file_name: string;
+  failure_code: string;
+  created_at: string;
+};
+
+// Every failed transcription attempt of a meeting, newest first.
+export async function loadFailedTranscriptions(
+  supabase: Supabase,
+  meetingId: string,
+): Promise<FailedTranscriptionRow[]> {
+  const failures = await supabase
+    .from("failed_transcriptions")
+    .select("id, file_name, failure_code, created_at")
+    .eq("meeting_id", meetingId)
+    .order("created_at", { ascending: false });
+
+  if (failures.error) {
+    throw new Error("Failed to load the failed transcriptions", { cause: failures.error });
+  }
+
+  return failures.data ?? [];
+}
+
 // The ids and titles of every task proposal of the given runs.
 export async function loadRunTaskTitles(
   supabase: Supabase,

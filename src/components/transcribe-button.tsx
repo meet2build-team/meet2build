@@ -22,7 +22,9 @@ type Props = {
 
 // Starts the transcription of an uploaded audio file (#29). The request can
 // take up to three minutes; on a failure the uploaded file is kept, so the
-// user can try again without uploading it again.
+// user can try again without uploading it again. The page is refreshed after
+// a failure too, so the processing history shows it (FR-08); this button
+// stays mounted, so its error message stays.
 export function TranscribeButton({ meetingId, fileId, latestVersionId }: Props) {
   const router = useRouter();
   const languageId = useId();
@@ -47,6 +49,7 @@ export function TranscribeButton({ meetingId, fileId, latestVersionId }: Props) 
 
     if (!result.ok) {
       setError(translateApiError(result.error));
+      router.refresh();
       return;
     }
 

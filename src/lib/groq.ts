@@ -4,7 +4,8 @@ const baseUrl = "https://api.groq.com/openai/v1";
 const retryableStatuses = new Set([429, 500, 502, 503]);
 const maxAttempts = 3;
 
-function retryDelayMs(response: Response, attempt: number): number {
+// Also used by the diarization client, so both wait the same way.
+export function retryDelayMs(response: Response, attempt: number): number {
   const fallback = (attempt + 1) * 1_000;
   const retryAfter = response.headers.get("retry-after")?.trim();
 
