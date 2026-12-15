@@ -51,6 +51,10 @@ export type ExportDeps = {
   sleep?: (ms: number) => Promise<unknown>;
 };
 
+// Checking an existing export needs no beginExport, so it can never reserve
+// a new export or send a task.
+export type CheckDeps = Omit<ExportDeps, "beginExport">;
+
 // A row of the jira_exports table.
 export type ExportRecord = {
   id: string;
@@ -168,7 +172,7 @@ type Finished = { record: ExportRecord } | { error: RpcError };
 // Records the result of an export. A failed call is tried once more; the
 // database function accepts the same result twice. A rejection by the
 // database itself is final.
-async function finish(deps: ExportDeps, args: FinishArgs): Promise<Finished> {
+async function finish(deps: CheckDeps, args: FinishArgs): Promise<Finished> {
   let error: RpcError = { message: "Unexpected response" };
 
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -215,7 +219,7 @@ async function recordSuccess(
   record: ExportRecord,
   issue: JiraIssueRef,
   created: boolean,
-  deps: ExportDeps,
+  deps: CheckDeps,
 ): Promise<ExportOutcome> {
   const done = await finish(deps, finishArgs(record.id, "succeeded", { issue }));
 
@@ -307,7 +311,7 @@ async function sendExport(
 // Empty or failed searches leave the export unknown.
 async function verifyUnknown(
   record: ExportRecord,
-  deps: ExportDeps,
+  deps: CheckDeps,
 ): Promise<ExportOutcome> {
   const sleep = deps.sleep ?? ((ms: number) => wait(ms));
   const label = taskLabel(record.task_id);
@@ -334,7 +338,7 @@ async function verifyUnknown(
 // Handles an export returned instead of a new reservation.
 async function resolveExisting(
   record: ExportRecord,
-  deps: ExportDeps,
+  deps: CheckDeps,
   nowMs: number,
 ): Promise<ExportOutcome> {
   if (record.status === "succeeded") {
@@ -370,6 +374,16 @@ async function resolveExisting(
 
   if (mismatched) return { kind: "manual_verification" };
   return verifyUnknown(record, deps);
+}
+
+// Checks a processing or unknown export in Jira ("Провери") without starting
+// another one: an old processing export becomes unknown, and an unknown one
+// is searched for by its label. An empty search leaves it unknown.
+export function checkExistingExport(
+  record: ExportRecord,
+  deps: CheckDeps,
+): Promise<ExportOutcome> {
+  return resolveExisting(record, deps, (deps.now ?? Date.now)());
 }
 
 // The database authorizes the caller and reserves the task.

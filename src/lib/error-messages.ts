@@ -61,6 +61,19 @@ const translations = new Map<string, string>([
   ["Jira did not accept the email or API token", "Jira не прие имейла или API токена."],
   ["Jira project not found or not visible to this account", "Проектът не е намерен в Jira или акаунтът няма достъп до него."],
   ["This Jira account cannot create issues in the project", "Акаунтът няма право да създава задачи в този проект."],
+  ["Task not found", "Задачата не е намерена."],
+  ["Invalid task ID", "Задачата не е намерена."],
+  ["Task revision conflict", "Задачата е променена междувременно. Презареди страницата."],
+  ["Task is locked by Jira export", "Задачата е изпратена в Jira, затова вече не се променя."],
+  ["Task must be approved before Jira export", "Само одобрена задача може да се изпрати в Jira."],
+  ["Jira export conflict", "Задачата не може да се изпрати в Jira в момента. Презареди страницата."],
+  ["Invalid Jira export request", "Заявката към Jira не е валидна. Презареди страницата."],
+  ["Jira export is already in progress", "Задачата вече се изпраща в Jira. Провери след малко."],
+  ["Previous Jira export needs manual verification", "Предишното изпращане е към друг Jira сайт или проект. Провери ръчно в Jira дали задачата е създадена."],
+  ["Jira rejected the task", "Jira отказа задачата. Провери типа задача и задължителните полета в Jira проекта."],
+  ["Jira refused the configured credentials", "Jira не прие запазения имейл или API токен. Провери настройките на Jira."],
+  ["Jira is rate limiting requests, try again later", "Jira ограничава заявките. Опитай пак след малко."],
+  ["Jira export is unavailable", "Изпращането към Jira не е настроено на сървъра."],
 ]);
 
 export function translateApiError(message: unknown) {

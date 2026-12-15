@@ -53,8 +53,10 @@ function ReviewCard({ item }: { item: ReviewItem }) {
   const [isConflict, setIsConflict] = useState(false);
   const [notice, setNotice] = useState("");
   const [isConfirmingApprove, setIsConfirmingApprove] = useState(false);
+  // Set when the task is sent to Jira on this page, before a reload.
+  const [isExported, setIsExported] = useState(false);
 
-  const locked = isLockedByJira(lastExport);
+  const locked = isExported || isLockedByJira(lastExport);
   const approved = proposal.review_status === "approved";
   const rejected = proposal.review_status === "rejected";
 
@@ -277,6 +279,7 @@ function ReviewCard({ item }: { item: ReviewItem }) {
         revision={proposal.revision}
         approved={approved}
         lastExport={lastExport}
+        onExport={() => setIsExported(true)}
       />
     </TaskProposalCard>
   );
