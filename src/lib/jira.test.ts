@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  JIRA_NOT_AVAILABLE,
   checkJiraExport,
   exportTaskToJira,
   loadJiraSettings,
@@ -20,74 +19,113 @@ function stubFetch(response: Response) {
 const taskId = "44444444-4444-4444-8444-444444444444";
 const projectId = "55555555-5555-4555-8555-555555555555";
 
+// The export as the backend returns it (toPublicExport).
+function exportBody(fields: Record<string, unknown>) {
+  return {
+    export: {
+      id: "66666666-6666-4666-8666-666666666666",
+      task_id: taskId,
+      task_revision: 3,
+      status: "processing",
+      jira_issue_id: null,
+      jira_issue_key: null,
+      jira_issue_url: null,
+      error_message: null,
+      created_at: "2026-12-15T10:00:00Z",
+      finished_at: null,
+      ...fields,
+    },
+  };
+}
+
+const succeeded = exportBody({
+  status: "succeeded",
+  jira_issue_id: "10042",
+  jira_issue_key: "M2B-7",
+  jira_issue_url: "https://example.atlassian.net/browse/M2B-7",
+});
+
+const created = {
+  ok: true,
+  data: {
+    status: "created",
+    issueKey: "M2B-7",
+    issueUrl: "https://example.atlassian.net/browse/M2B-7",
+  },
+};
+
 describe("exportTaskToJira", () => {
-  it("sends the approved revision and returns the Jira issue", async () => {
-    const fetchMock = stubFetch(
-      Response.json(
-        { status: "created", issueKey: "M2B-7", issueUrl: "https://example.atlassian.net/browse/M2B-7" },
-        { status: 201 },
-      ),
-    );
+  it("posts expected_revision to the export endpoint and returns the Jira issue", async () => {
+    const fetchMock = stubFetch(Response.json(succeeded, { status: 201 }));
 
-    const result = await exportTaskToJira(taskId, 3);
-
-    expect(result).toEqual({
-      ok: true,
-      data: {
-        status: "created",
-        issueKey: "M2B-7",
-        issueUrl: "https://example.atlassian.net/browse/M2B-7",
-      },
-    });
+    expect(await exportTaskToJira(taskId, 3)).toEqual(created);
     const [path, init] = fetchMock.mock.calls[0];
-    expect(path).toBe(`/api/tasks/${taskId}/jira-export`);
-    expect(JSON.parse(String(init?.body))).toEqual({ expectedRevision: 3 });
+    expect(path).toBe(`/api/tasks/${taskId}/jira`);
+    expect(init?.method).toBe("POST");
+    expect(JSON.parse(String(init?.body))).toEqual({ expected_revision: 3 });
+  });
+
+  it("returns the existing issue when the task was already exported", async () => {
+    stubFetch(Response.json(succeeded, { status: 200 }));
+
+    expect(await exportTaskToJira(taskId, 3)).toEqual(created);
   });
 
   it("reports an unknown result when Jira did not confirm", async () => {
-    stubFetch(Response.json({ status: "unknown" }, { status: 202 }));
+    stubFetch(Response.json(exportBody({ status: "unknown", error_message: "x" })));
 
     expect(await exportTaskToJira(taskId, 1)).toEqual({ ok: true, data: { status: "unknown" } });
   });
 
-  it("explains a task that is not approved or changed", async () => {
-    stubFetch(Response.json({ error: "Task proposal must be approved" }, { status: 409 }));
+  it("treats an export already in progress as processing", async () => {
+    stubFetch(Response.json({ error: "Jira export is already in progress" }, { status: 409 }));
+
+    expect(await exportTaskToJira(taskId, 1)).toEqual({ ok: true, data: { status: "processing" } });
+  });
+
+  it.each([
+    ["Task must be approved before Jira export", 409, "Само одобрена задача"],
+    ["Task revision conflict", 409, "променена"],
+    ["Previous Jira export needs manual verification", 409, "ръчно"],
+    ["Jira rejected the task", 502, "Jira отказа задачата"],
+    ["Jira refused the configured credentials", 502, "API токен"],
+    ["Jira is not configured", 422, "не е настроена"],
+  ])("explains %s in Bulgarian", async (error, status, text) => {
+    stubFetch(Response.json({ error }, { status }));
 
     const result = await exportTaskToJira(taskId, 1);
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
-      expect(result.message).toContain("не е одобрена");
+      expect(result.message).toContain(text);
     }
-  });
-
-  it("shows the reason Jira gave for a refusal", async () => {
-    stubFetch(Response.json({ error: "You do not have permission" }, { status: 502 }));
-
-    const result = await exportTaskToJira(taskId, 1);
-
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.message).toContain("You do not have permission");
-    }
-  });
-
-  it("says that Jira is not available while the route is missing", async () => {
-    stubFetch(new Response("<html>404</html>", { status: 404 }));
-
-    expect(await exportTaskToJira(taskId, 1)).toEqual({
-      ok: false,
-      message: JIRA_NOT_AVAILABLE,
-      notAvailable: true,
-    });
   });
 });
 
 describe("checkJiraExport", () => {
-  it("returns not_created so a new export is allowed", async () => {
-    stubFetch(Response.json({ status: "not_created" }));
+  it("posts to the check endpoint without a body and returns a found issue", async () => {
+    const fetchMock = stubFetch(Response.json(succeeded));
+
+    expect(await checkJiraExport(taskId)).toEqual(created);
+    const [path, init] = fetchMock.mock.calls[0];
+    expect(path).toBe(`/api/tasks/${taskId}/jira/check`);
+    expect(init?.method).toBe("POST");
+    expect(init?.body).toBeUndefined();
+  });
+
+  it.each([
+    ["no export", { export: null }],
+    ["a failed export", exportBody({ status: "failed", finished_at: "x", error_message: "x" })],
+  ])("returns not_created for %s, so the task may be sent", async (_case, body) => {
+    stubFetch(Response.json(body));
 
     expect(await checkJiraExport(taskId)).toEqual({ ok: true, data: { status: "not_created" } });
+  });
+
+  it.each(["unknown", "processing"])("keeps a %s export blocked", async (status) => {
+    stubFetch(Response.json(exportBody({ status })));
+
+    expect(await checkJiraExport(taskId)).toEqual({ ok: true, data: { status } });
   });
 });
 

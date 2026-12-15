@@ -13,6 +13,9 @@ type Props = {
   approved: boolean;
   // The newest stored export of the task, if any.
   lastExport: JiraExportRow | null;
+  // Called when an export now exists (created, processing or unknown), which
+  // locks the task in the database.
+  onExport?: () => void;
 };
 
 function initialState(lastExport: JiraExportRow | null): JiraExportState | null {
@@ -26,17 +29,18 @@ function initialState(lastExport: JiraExportRow | null): JiraExportState | null 
       issueUrl: lastExport.issue_url ?? "",
     };
   }
-  if (lastExport.status === "unknown" || lastExport.status === "processing") {
-    return { status: "unknown" };
+  if (lastExport.status === "processing" || lastExport.status === "unknown") {
+    return { status: lastExport.status };
   }
   return null;
 }
 
 // Sends an approved task to Jira (#74). While the request runs the button is
 // disabled, so the task cannot be sent twice. An exported task shows its
-// Jira link instead of the button. When Jira did not confirm the export, a
-// new export is allowed only after "Провери" confirms that no issue exists.
-export function JiraExportButton({ taskId, revision, approved, lastExport }: Props) {
+// Jira link instead of the button. While an export is processing or its
+// result is unknown, only "Провери" is offered: it looks the issue up in Jira
+// and never creates one.
+export function JiraExportButton({ taskId, revision, approved, lastExport, onExport }: Props) {
   const [state, setState] = useState<JiraExportState | null>(() => initialState(lastExport));
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState("");
@@ -45,7 +49,6 @@ export function JiraExportButton({ taskId, revision, approved, lastExport }: Pro
       ? `Последният опит не успя: ${lastExport.error_message}`
       : "",
   );
-  const [notAvailable, setNotAvailable] = useState(false);
 
   async function handleExport() {
     setError("");
@@ -55,10 +58,12 @@ export function JiraExportButton({ taskId, revision, approved, lastExport }: Pro
     setIsBusy(false);
     if (!result.ok) {
       setError(result.message);
-      setNotAvailable(result.notAvailable);
       return;
     }
     setState(result.data);
+    if (result.data.status !== "not_created") {
+      onExport?.();
+    }
   }
 
   async function handleCheck() {
@@ -69,7 +74,6 @@ export function JiraExportButton({ taskId, revision, approved, lastExport }: Pro
     setIsBusy(false);
     if (!result.ok) {
       setError(result.message);
-      setNotAvailable(result.notAvailable);
       return;
     }
     if (result.data.status === "not_created") {
@@ -78,7 +82,10 @@ export function JiraExportButton({ taskId, revision, approved, lastExport }: Pro
       return;
     }
     if (result.data.status === "unknown") {
-      setNotice("Jira още не дава отговор. Провери отново след малко.");
+      setNotice("Задачата още не се намира в Jira. Провери отново след малко или я потърси в Jira.");
+    }
+    if (result.data.status === "processing") {
+      setNotice("Изпращането още не е приключило. Провери отново след малко.");
     }
     setState(result.data);
   }
@@ -105,12 +112,13 @@ export function JiraExportButton({ taskId, revision, approved, lastExport }: Pro
 
   return (
     <div className="flex flex-col gap-2">
-      {state?.status === "unknown" ? (
+      {state?.status === "unknown" || state?.status === "processing" ? (
         <>
           <Alert>
             <AlertDescription>
-              Jira не потвърди дали задачата е създадена. Провери, преди да я изпратиш отново,
-              за да не стане два пъти.
+              {state.status === "processing"
+                ? "Задачата се изпраща в Jira. Провери след малко дали е създадена."
+                : "Jira не потвърди дали задачата е създадена. Провери, преди да я изпратиш отново, за да не стане два пъти."}
             </AlertDescription>
           </Alert>
           <Button size="sm" variant="outline" className="self-start" onClick={handleCheck} disabled={isBusy}>
@@ -124,7 +132,7 @@ export function JiraExportButton({ taskId, revision, approved, lastExport }: Pro
             variant="outline"
             className="self-start"
             onClick={handleExport}
-            disabled={!approved || isBusy || notAvailable}
+            disabled={!approved || isBusy}
           >
             {isBusy ? "Изпращане..." : "Изпрати в Jira"}
           </Button>
@@ -136,14 +144,11 @@ export function JiraExportButton({ taskId, revision, approved, lastExport }: Pro
         </>
       )}
       {notice !== "" && <p className="text-sm text-muted-foreground">{notice}</p>}
-      {error !== "" &&
-        (notAvailable ? (
-          <p className="text-sm text-muted-foreground">{error}</p>
-        ) : (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        ))}
+      {error !== "" && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
     </div>
   );
 }

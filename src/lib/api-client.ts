@@ -63,8 +63,8 @@ function hasErrorMessage(body: unknown): body is { error: string } {
 }
 
 // A route that the backend has not built yet answers 404 or 405 from Next.js
-// itself, without the JSON message every API route sends. Screens whose API
-// is still missing (#64, the Jira endpoints) use it to say so.
+// itself, without the JSON message every API route sends. Screens use it to
+// say that their API is not available.
 export function isMissingRoute(result: ApiResult<unknown>) {
   return (
     !result.ok &&
