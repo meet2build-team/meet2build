@@ -49,7 +49,11 @@ export function LoginForm() {
   }
 
   return (
+    // method="post": if JavaScript has not run (disabled, still loading or
+    // failed), the browser's own submission must not put the email and
+    // password in the URL, as it does with the default GET.
     <form
+      method="post"
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
